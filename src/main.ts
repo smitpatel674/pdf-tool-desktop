@@ -123,12 +123,12 @@ function getAllowedAppOrigin(): string {
   if (custom) {
     return new URL(custom).origin;
   }
-  return 'app://foliovault';
+  return 'app://vaultpdf';
 }
 
 function buildFrontendEntryUrl(searchParams?: Record<string, string>): string {
   const custom = process.env.FOLIOVAULT_APP_URL?.trim();
-  const base = custom || 'app://foliovault/';
+  const base = custom || 'app://vaultpdf/';
   if (!searchParams) return base;
   const parsed = new URL(base);
   for (const [k, v] of Object.entries(searchParams)) {
@@ -462,7 +462,7 @@ async function createMainWindow(): Promise<void> {
   if (devOrCustomUrl) {
     await mainWindow.loadURL(devOrCustomUrl);
   } else if (fs.existsSync(path.join(distDir, 'index.html'))) {
-    await mainWindow.loadURL('app://foliovault/');
+    await mainWindow.loadURL('app://vaultpdf/');
   } else {
     await mainWindow.loadURL(
       `data:text/html;charset=utf-8,${encodeURIComponent(
