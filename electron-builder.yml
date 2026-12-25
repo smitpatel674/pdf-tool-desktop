@@ -40,6 +40,9 @@ mac:
     - target: dmg
       arch:
         - universal
+    - target: zip
+      arch:
+        - universal
 linux:
   icon: build/icon.png
   target:

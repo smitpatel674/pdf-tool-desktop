@@ -135,12 +135,18 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: FolioVault-Mac-Installer
-          path: desktop/release/FolioVault-Mac*.dmg
+          path: |
+            desktop/release/FolioVault-Mac*.dmg
+            desktop/release/FolioVault-Mac*.zip
+            desktop/release/latest-mac.yml
 
       - name: Publish macOS release asset
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.release_tag || github.ref_name }}
           name: FolioVault Desktop ${{ inputs.release_tag || github.ref_name }}
-          files: desktop/release/FolioVault-Mac*.dmg
+          files: |
+            desktop/release/FolioVault-Mac*.dmg
+            desktop/release/FolioVault-Mac*.zip
+            desktop/release/latest-mac.yml
           generate_release_notes: true

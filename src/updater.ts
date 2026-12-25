@@ -155,7 +155,7 @@ export function createDesktopUpdater(
   };
 
   async function ensureWinAutoUpdater(): Promise<ElectronAutoUpdaterLike | null> {
-    if (options.platform !== 'win32' || !options.isPackaged) {
+    if ((options.platform !== 'win32' && options.platform !== 'darwin') || !options.isPackaged) {
       return null;
     }
     if (winAutoUpdater) return winAutoUpdater;
@@ -180,7 +180,7 @@ export function createDesktopUpdater(
         setState({
           status: 'available',
           version: pendingTargetVersion,
-          platform: 'win32',
+          platform: options.platform === 'darwin' ? 'darwin' : 'win32',
         });
       });
       instance.on('download-progress', (progress: { percent?: number }) => {
@@ -235,37 +235,10 @@ export function createDesktopUpdater(
         }
 
         if (options.platform === 'darwin') {
+          const updater = await ensureWinAutoUpdater();
+          if (!updater) return state;
           setState({ status: 'checking' });
-          const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 10_000);
-          try {
-            const response = await fetch(GITHUB_RELEASES_API_URL, {
-              headers: {
-                Accept: 'application/vnd.github+json',
-                'User-Agent': `FolioVault-Desktop/${options.currentVersion}`,
-              },
-              signal: controller.signal,
-            });
-            if (!response.ok) {
-              throw new Error(`Release lookup returned HTTP ${response.status}`);
-            }
-            const json: unknown = await response.json();
-            const match = selectMacDmgAsset(json, options.currentVersion);
-            if (match) {
-              setState({
-                status: 'available',
-                platform: 'darwin',
-                version: match.version,
-                downloadUrl: match.downloadUrl,
-                releaseUrl: match.releaseUrl,
-              });
-              options.notifyReady?.(match.version);
-            } else {
-              setState({ status: 'not-available', version: options.currentVersion });
-            }
-          } finally {
-            clearTimeout(timer);
-          }
+          await updater.checkForUpdates();
           return state;
         }
 
@@ -290,8 +263,8 @@ export function createDesktopUpdater(
   }
 
   async function installUpdate(): Promise<{ ok: boolean; error?: string }> {
-    if (options.platform !== 'win32' || !winAutoUpdater) {
-      return { ok: false, error: 'In-place auto-install is only available on Windows packaged builds.' };
+    if ((options.platform !== 'win32' && options.platform !== 'darwin') || !winAutoUpdater) {
+      return { ok: false, error: 'In-place auto-install is only available on packaged desktop builds.' };
     }
     if (state.status !== 'downloaded') {
       return { ok: false, error: 'No downloaded update is ready to install yet.' };
