@@ -64,7 +64,5 @@ jobs:
         with:
           tag_name: ${{ inputs.release_tag || github.ref_name }}
           name: FolioVault Desktop ${{ inputs.release_tag || github.ref_name }}
-          files: |
-            desktop/release/FolioVault-Setup-*.exe
-            desktop/release/FolioVault-Setup-*.exe.blockmap
+          files: desktop/release/FolioVault-Setup-*.exe
           generate_release_notes: true
