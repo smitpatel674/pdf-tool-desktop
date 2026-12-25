@@ -1,0 +1,83 @@
+import { describe, it, expect, afterAll } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { getRouteForAction, parseDesktopLaunchArgs } from '../cliArgs.js';
+import {
+  buildWindowsRegistrySpecs,
+  PDF_SHELL_ROOT_KEY,
+  WINDOWS_CONTEXT_MENU_ITEMS,
+} from '../contextMenuRegistry.js';
+import { readValidatedLocalPdf } from '../fileSecurity.js';
+
+describe('FolioVault Desktop Wrapper', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'foliovault-desktop-'));
+
+  afterAll(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it('parses Windows context-menu CLI arguments accurately', () => {
+    const parsed = parseDesktopLaunchArgs([
+      'C:\\Program Files\\FolioVault\\FolioVault.exe',
+      '--action=split',
+      'C:\\Users\\Alice\\Documents\\contract.pdf',
+    ]);
+    expect(parsed.action).toBe('split');
+    expect(parsed.filePaths).toEqual([
+      'C:\\Users\\Alice\\Documents\\contract.pdf',
+    ]);
+    expect(getRouteForAction(parsed.action)).toBe('/split');
+  });
+
+  it('supports multiple PDFs for merge and defaults bare PDF open to viewer', () => {
+    const mergeParsed = parseDesktopLaunchArgs([
+      'FolioVault.exe',
+      '--action',
+      'merge',
+      'a.pdf',
+      'b.pdf',
+    ]);
+    expect(mergeParsed.action).toBe('merge');
+    expect(mergeParsed.filePaths).toEqual(['a.pdf', 'b.pdf']);
+
+    const bareParsed = parseDesktopLaunchArgs(['FolioVault.exe', 'doc.pdf']);
+    expect(bareParsed.action).toBe('viewer');
+    expect(bareParsed.filePaths).toEqual(['doc.pdf']);
+    expect(getRouteForAction('unlock')).toBe('/remove-password');
+  });
+
+  it('generates valid Windows HKCU context-menu registry specs for all PDF operations', () => {
+    const specs = buildWindowsRegistrySpecs('C:\\Apps\\FolioVault\\FolioVault.exe');
+    const rootVerb = specs.find(
+      (s) => s.keyPath === PDF_SHELL_ROOT_KEY && s.valueName === 'MUIVerb'
+    );
+    expect(rootVerb?.valueData).toBe('FolioVault PDF Tools');
+
+    const splitCmd = specs.find((s) =>
+      s.keyPath.endsWith('03_split\\command')
+    );
+    expect(splitCmd?.valueData).toBe(
+      '"C:\\Apps\\FolioVault\\FolioVault.exe" --action=split "%1"'
+    );
+    // 3 root entries + 3 entries per menu item
+    expect(specs).toHaveLength(3 + WINDOWS_CONTEXT_MENU_ITEMS.length * 3);
+  });
+
+  it('validates and reads local PDF files while rejecting non-PDFs and invalid headers', async () => {
+    const validPdf = path.join(tmpDir, 'valid.pdf');
+    fs.writeFileSync(validPdf, '%PDF-1.7\n1 0 obj\n<<>>\nendobj\n');
+
+    const result = await readValidatedLocalPdf(validPdf);
+    expect(result.name).toBe('valid.pdf');
+    expect(result.bytes.byteLength).toBeGreaterThan(10);
+
+    const fakePdf = path.join(tmpDir, 'fake.pdf');
+    fs.writeFileSync(fakePdf, 'not a pdf file');
+    await expect(readValidatedLocalPdf(fakePdf)).rejects.toThrow(/Invalid PDF header/);
+
+    const txtFile = path.join(tmpDir, 'notes.txt');
+    fs.writeFileSync(txtFile, '%PDF-1.7');
+    await expect(readValidatedLocalPdf(txtFile)).rejects.toThrow(/Unsupported file extension/);
+  });
+});

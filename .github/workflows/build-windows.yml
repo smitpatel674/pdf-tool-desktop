@@ -1,0 +1,69 @@
+name: Build Windows Installer (.exe)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag to create or update (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout desktop repository
+        uses: actions/checkout@v4
+        with:
+          path: desktop
+
+      - name: Checkout frontend repository
+        uses: actions/checkout@v4
+        with:
+          repository: smitpatel674/pdf-tool-frontend
+          path: frontend
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install and build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Install, test, and build desktop
+        working-directory: desktop
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Package Windows NSIS installer (.exe)
+        working-directory: desktop
+        run: npx electron-builder --win --publish never
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FolioVault-Windows-Installer
+          path: desktop/release/FolioVault-Setup-*.exe
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag || github.ref_name }}
+          name: FolioVault Desktop ${{ inputs.release_tag || github.ref_name }}
+          files: |
+            desktop/release/FolioVault-Setup-*.exe
+            desktop/release/FolioVault-Setup-*.exe.blockmap
+          generate_release_notes: true
