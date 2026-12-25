@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   getRouteForAction,
+  isDirectHeadlessAction,
   parseDesktopLaunchArgs,
   parseDesktopProtocolUrl,
 } from '../cliArgs.js';
@@ -12,8 +13,14 @@ import {
   PDF_SHELL_ROOT_KEY,
   WINDOWS_CONTEXT_MENU_ITEMS,
 } from '../contextMenuRegistry.js';
+import {
+  buildDirectJpgFilename,
+  resolveUniqueJpgPath,
+  writeDirectJpgFile,
+} from '../directJpgOutput.js';
 import { readValidatedLocalPdf } from '../fileSecurity.js';
 import {
+  buildMacWorkflowDocument,
   getMacWorkflowFolderName,
   registerMacQuickActions,
   unregisterMacQuickActions,
@@ -125,5 +132,65 @@ describe('FolioVault Desktop Wrapper', () => {
 
     await unregisterMacQuickActions(servicesDir);
     expect(fs.existsSync(splitPlist)).toBe(false);
+  });
+
+  it('routes pdf-to-jpg to direct headless conversion and launches macOS Finder quietly with open -g', async () => {
+    const cli = parseDesktopLaunchArgs([
+      'FolioVault.exe',
+      '--action=pdf-to-jpg',
+      'C:\\Docs\\invoice.pdf',
+    ]);
+    expect(cli.action).toBe('pdf-to-jpg');
+    expect(isDirectHeadlessAction(cli.action)).toBe(true);
+    expect(isDirectHeadlessAction('split')).toBe(false);
+
+    const urlParsed = parseDesktopProtocolUrl(
+      'foliovault://open?action=pdf-to-jpg&file=%2FUsers%2Falice%2Finvoice.pdf'
+    );
+    expect(urlParsed).toEqual({
+      action: 'pdf-to-jpg',
+      filePaths: ['/Users/alice/invoice.pdf'],
+    });
+
+    const specs = buildWindowsRegistrySpecs('C:\\Apps\\FolioVault\\FolioVault.exe');
+    const jpgCmd = specs.find((s) =>
+      s.keyPath.endsWith('07_pdf_to_images\\command')
+    );
+    expect(jpgCmd?.valueData).toBe(
+      '"C:\\Apps\\FolioVault\\FolioVault.exe" --action=pdf-to-jpg "%1"'
+    );
+
+    const macXml = buildMacWorkflowDocument('pdf-to-jpg');
+    expect(macXml).toContain('open -g &quot;foliovault://open?$ARGS&quot;');
+
+    // Also verifies stale legacy "PDF to JPG - PNG" workflow is pruned cleanly on re-register
+    const servicesDir = path.join(tmpDir, 'ServicesCleanup');
+    const legacyWf = path.join(servicesDir, 'FolioVault - PDF to JPG - PNG.workflow');
+    fs.mkdirSync(path.join(legacyWf, 'Contents'), { recursive: true });
+    await registerMacQuickActions(servicesDir);
+    expect(fs.existsSync(legacyWf)).toBe(false);
+    expect(
+      fs.existsSync(
+        path.join(servicesDir, getMacWorkflowFolderName('PDF to JPG'), 'Contents', 'document.wflow')
+      )
+    ).toBe(true);
+  });
+
+  it('writes direct JPG outputs next to the source PDF without overwriting existing images', async () => {
+    expect(buildDirectJpgFilename('/tmp/doc.pdf', 1, 1)).toBe('doc.jpg');
+    expect(buildDirectJpgFilename('/tmp/doc.pdf', 2, 5)).toBe('doc_page-2.jpg');
+
+    const outDir = path.join(tmpDir, 'direct-jpg');
+    fs.mkdirSync(outDir, { recursive: true });
+    const srcPdf = path.join(outDir, 'sample.pdf');
+    fs.writeFileSync(srcPdf, '%PDF-1.7\n');
+
+    const first = await writeDirectJpgFile(srcPdf, 1, 1, new Uint8Array([0xff, 0xd8, 0xff]));
+    const second = await writeDirectJpgFile(srcPdf, 1, 1, new Uint8Array([0xff, 0xd8, 0xff]));
+    expect(path.basename(first)).toBe('sample.jpg');
+    expect(path.basename(second)).toBe('sample (1).jpg');
+    expect(await resolveUniqueJpgPath(outDir, 'sample.jpg')).toBe(
+      path.join(outDir, 'sample (2).jpg')
+    );
   });
 });

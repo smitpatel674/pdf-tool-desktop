@@ -28,9 +28,9 @@
   WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\FolioVault\shell\06_rotate" "Icon" "$INSTDIR\FolioVault.exe,0"
   WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\FolioVault\shell\06_rotate\command" "" '"$INSTDIR\FolioVault.exe" --action=rotate "%1"'
 
-  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\FolioVault\shell\07_pdf_to_images" "MUIVerb" "PDF to JPG / PNG"
+  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\FolioVault\shell\07_pdf_to_images" "MUIVerb" "PDF to JPG"
   WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\FolioVault\shell\07_pdf_to_images" "Icon" "$INSTDIR\FolioVault.exe,0"
-  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\FolioVault\shell\07_pdf_to_images\command" "" '"$INSTDIR\FolioVault.exe" --action=pdf-to-images "%1"'
+  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\FolioVault\shell\07_pdf_to_images\command" "" '"$INSTDIR\FolioVault.exe" --action=pdf-to-jpg "%1"'
 
   WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\FolioVault\shell\08_watermark" "MUIVerb" "Add Watermark"
   WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\FolioVault\shell\08_watermark" "Icon" "$INSTDIR\FolioVault.exe,0"

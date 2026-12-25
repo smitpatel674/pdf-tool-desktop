@@ -17,7 +17,7 @@ export const WINDOWS_CONTEXT_MENU_ITEMS: ContextMenuItem[] = [
   { key: '04_compress', label: 'Compress PDF', action: 'compress' },
   { key: '05_organize', label: 'Organize PDF', action: 'organize' },
   { key: '06_rotate', label: 'Rotate PDF', action: 'rotate' },
-  { key: '07_pdf_to_images', label: 'PDF to JPG / PNG', action: 'pdf-to-images' },
+  { key: '07_pdf_to_images', label: 'PDF to JPG', action: 'pdf-to-jpg' },
   { key: '08_watermark', label: 'Add Watermark', action: 'watermark' },
   { key: '09_page_numbers', label: 'Add Page Numbers', action: 'page-numbers' },
   { key: '10_protect', label: 'Protect PDF', action: 'protect' },

@@ -18,7 +18,7 @@ Right-clicking any `.pdf` file in Windows Explorer shows **FolioVault PDF Tools*
 - Compress PDF (`--action=compress`)
 - Organize PDF (`--action=organize`)
 - Rotate PDF (`--action=rotate`)
-- PDF to JPG / PNG (`--action=pdf-to-images`)
+- PDF to JPG (`--action=pdf-to-jpg`) — converts directly to `.jpg` next to the PDF without opening the app window
 - Add Watermark (`--action=watermark`)
 - Add Page Numbers (`--action=page-numbers`)
 - Protect PDF (`--action=protect`)

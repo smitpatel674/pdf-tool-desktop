@@ -18,7 +18,7 @@ $actions = @(
   @{ Key = "04_compress"; Label = "Compress PDF"; Action = "compress" },
   @{ Key = "05_organize"; Label = "Organize PDF"; Action = "organize" },
   @{ Key = "06_rotate"; Label = "Rotate PDF"; Action = "rotate" },
-  @{ Key = "07_pdf_to_images"; Label = "PDF to JPG / PNG"; Action = "pdf-to-images" },
+  @{ Key = "07_pdf_to_images"; Label = "PDF to JPG"; Action = "pdf-to-jpg" },
   @{ Key = "08_watermark"; Label = "Add Watermark"; Action = "watermark" },
   @{ Key = "09_page_numbers"; Label = "Add Page Numbers"; Action = "page-numbers" },
   @{ Key = "10_protect"; Label = "Protect PDF"; Action = "protect" },

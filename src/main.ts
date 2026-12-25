@@ -1,17 +1,21 @@
-import { app, BrowserWindow, ipcMain, net, protocol } from 'electron';
+import { app, BrowserWindow, ipcMain, net, Notification, protocol } from 'electron';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   getRouteForAction,
+  isDirectHeadlessAction,
   parseDesktopLaunchArgs,
   parseDesktopProtocolUrl,
   type DesktopToolId,
+  type ParsedDesktopLaunch,
 } from './cliArgs.js';
 import {
   registerWindowsContextMenu,
   unregisterWindowsContextMenu,
 } from './contextMenuRegistry.js';
+import { writeDirectJpgFile } from './directJpgOutput.js';
 import {
   readValidatedLocalPdf,
   type LocalPdfPayload,
@@ -31,6 +35,23 @@ export interface DesktopLaunchPayload {
   errors: string[];
 }
 
+export interface HeadlessFileResult {
+  sourcePath: string;
+  name: string;
+  ok: boolean;
+  pageCount: number;
+  savedPaths: string[];
+  error?: string;
+}
+
+interface ActiveHeadlessJob {
+  jobId: string;
+  files: LocalPdfPayload[];
+  errors: string[];
+  allowedSourcePaths: Set<string>;
+  resolveDone: (results: HeadlessFileResult[]) => void;
+}
+
 // Register custom secure scheme before app.ready so BrowserRouter & Web Workers work offline.
 protocol.registerSchemesAsPrivileged([
   {
@@ -46,7 +67,13 @@ protocol.registerSchemesAsPrivileged([
 
 let mainWindow: BrowserWindow | null = null;
 let pendingLaunch: DesktopLaunchPayload | null = null;
+let pendingColdProtocolLaunch: ParsedDesktopLaunch | null = null;
 const queuedMacFiles: string[] = [];
+
+let activeHeadlessJobs = 0;
+let pendingHeadlessQuit = false;
+let headlessQueue: Promise<void> = Promise.resolve();
+let currentHeadlessJob: ActiveHeadlessJob | null = null;
 
 function resolveFrontendDistDir(): string {
   const packagedDist = path.join(process.resourcesPath, 'frontend-dist');
@@ -54,6 +81,30 @@ function resolveFrontendDistDir(): string {
     return packagedDist;
   }
   return path.resolve(__dirname, '../../frontend/dist');
+}
+
+function getAllowedAppOrigin(): string {
+  const custom = process.env.FOLIOVAULT_APP_URL?.trim();
+  if (custom) {
+    return new URL(custom).origin;
+  }
+  return 'app://foliovault';
+}
+
+function buildFrontendEntryUrl(searchParams?: Record<string, string>): string {
+  const custom = process.env.FOLIOVAULT_APP_URL?.trim();
+  const base = custom || 'app://foliovault/';
+  if (!searchParams) return base;
+  const parsed = new URL(base);
+  for (const [k, v] of Object.entries(searchParams)) {
+    parsed.searchParams.set(k, v);
+  }
+  return parsed.toString();
+}
+
+function showDesktopNotification(title: string, body: string): void {
+  if (!Notification.isSupported()) return;
+  new Notification({ title, body }).show();
 }
 
 async function buildPayload(
@@ -86,13 +137,6 @@ async function buildPayload(
   };
 }
 
-async function buildPayloadFromArgv(
-  argv: string[]
-): Promise<DesktopLaunchPayload | null> {
-  const parsed = parseDesktopLaunchArgs(argv);
-  return buildPayload(parsed.action, parsed.filePaths);
-}
-
 function dispatchLaunchPayload(payload: DesktopLaunchPayload | null): void {
   if (!payload) return;
   pendingLaunch = payload;
@@ -100,6 +144,8 @@ function dispatchLaunchPayload(payload: DesktopLaunchPayload | null): void {
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.focus();
     mainWindow.webContents.send('foliovault:launch-action', payload);
+  } else if (app.isReady()) {
+    void createMainWindow();
   }
 }
 
@@ -126,8 +172,233 @@ function registerLocalFrontendProtocol(distDir: string): void {
   });
 }
 
+function attachWindowNavigationSecurity(win: BrowserWindow): void {
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (event, targetUrl) => {
+    const allowedOrigin = getAllowedAppOrigin();
+    try {
+      if (new URL(targetUrl).origin !== allowedOrigin) {
+        event.preventDefault();
+      }
+    } catch {
+      event.preventDefault();
+    }
+  });
+}
+
+function notifyHeadlessSummary(
+  results: HeadlessFileResult[],
+  readErrors: string[]
+): void {
+  const succeeded = results.filter((r) => r.ok);
+  const failed = results.filter((r) => !r.ok);
+  const totalSaved = succeeded.reduce((sum, r) => sum + r.savedPaths.length, 0);
+
+  if (succeeded.length === 1 && failed.length === 0 && readErrors.length === 0) {
+    const only = succeeded[0];
+    const folder = path.basename(path.dirname(only.sourcePath)) || 'folder';
+    showDesktopNotification(
+      'FolioVault — PDF Converted to JPG',
+      `Saved ${only.savedPaths.length} JPG file${only.savedPaths.length === 1 ? '' : 's'} for "${only.name}" in ${folder}.`
+    );
+    return;
+  }
+
+  if (succeeded.length > 0 && failed.length === 0 && readErrors.length === 0) {
+    showDesktopNotification(
+      'FolioVault — PDFs Converted to JPG',
+      `Converted ${succeeded.length} PDFs into ${totalSaved} JPG files.`
+    );
+    return;
+  }
+
+  const firstFailure =
+    failed[0]?.error ?? readErrors[0] ?? 'JPG conversion failed.';
+  if (succeeded.length > 0) {
+    showDesktopNotification(
+      'FolioVault — PDF to JPG Completed with Warnings',
+      `Saved ${totalSaved} JPG file${totalSaved === 1 ? '' : 's'}. Error: ${firstFailure}`
+    );
+  } else {
+    showDesktopNotification('FolioVault — PDF to JPG Failed', firstFailure);
+  }
+}
+
+function scheduleHeadlessQuitIfIdle(): void {
+  if (mainWindow || activeHeadlessJobs > 0 || pendingHeadlessQuit) {
+    return;
+  }
+  pendingHeadlessQuit = true;
+  setTimeout(() => {
+    pendingHeadlessQuit = false;
+    if (!mainWindow && activeHeadlessJobs === 0) {
+      app.quit();
+    }
+  }, 500);
+}
+
+async function executeHeadlessPdfToJpg(
+  filePaths: string[],
+  quitWhenIdleIfNoWindow: boolean
+): Promise<void> {
+  const files: LocalPdfPayload[] = [];
+  const readErrors: string[] = [];
+
+  for (const filePath of filePaths) {
+    try {
+      files.push(await readValidatedLocalPdf(filePath));
+    } catch (err) {
+      readErrors.push(
+        err instanceof Error ? err.message : `Failed to read ${filePath}`
+      );
+    }
+  }
+
+  if (files.length === 0) {
+    notifyHeadlessSummary([], readErrors);
+    return;
+  }
+
+  const distDir = resolveFrontendDistDir();
+  const hasFrontend =
+    Boolean(process.env.FOLIOVAULT_APP_URL?.trim()) ||
+    fs.existsSync(path.join(distDir, 'index.html'));
+
+  if (!hasFrontend) {
+    showDesktopNotification(
+      'FolioVault — PDF to JPG Failed',
+      'Frontend bundle is not built.'
+    );
+    return;
+  }
+
+  const jobId = crypto.randomUUID();
+  const workerWin = new BrowserWindow({
+    show: false,
+    width: 800,
+    height: 600,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+    },
+  });
+
+  attachWindowNavigationSecurity(workerWin);
+
+  let results: HeadlessFileResult[] = [];
+  try {
+    let settled = false;
+
+    results = await new Promise<HeadlessFileResult[]>((resolve) => {
+      const finish = (outcome: HeadlessFileResult[]) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeoutHandle);
+        currentHeadlessJob = null;
+        resolve(outcome);
+      };
+
+      const timeoutHandle = setTimeout(() => {
+        finish([
+          {
+            sourcePath: files[0].path,
+            name: files[0].name,
+            ok: false,
+            pageCount: 0,
+            savedPaths: [],
+            error: 'Timed out while converting PDF to JPG.',
+          },
+        ]);
+      }, 5 * 60 * 1000);
+
+      currentHeadlessJob = {
+        jobId,
+        files,
+        errors: readErrors,
+        allowedSourcePaths: new Set(files.map((f) => path.resolve(f.path))),
+        resolveDone: finish,
+      };
+
+      workerWin.webContents.on('did-fail-load', (_event, _code, desc) => {
+        finish([
+          {
+            sourcePath: files[0].path,
+            name: files[0].name,
+            ok: false,
+            pageCount: 0,
+            savedPaths: [],
+            error: `Background converter failed to load (${desc}).`,
+          },
+        ]);
+      });
+
+      workerWin.on('closed', () => {
+        if (!settled) {
+          finish([
+            {
+              sourcePath: files[0].path,
+              name: files[0].name,
+              ok: false,
+              pageCount: 0,
+              savedPaths: [],
+              error: 'Background converter closed unexpectedly.',
+            },
+          ]);
+        }
+      });
+
+      void workerWin.loadURL(
+        buildFrontendEntryUrl({ desktopHeadless: 'pdf-to-jpg' })
+      );
+    });
+  } finally {
+    if (!workerWin.isDestroyed()) {
+      workerWin.destroy();
+    }
+    for (const item of files) {
+      item.bytes.fill(0);
+    }
+  }
+
+  notifyHeadlessSummary(results, readErrors);
+
+  if (quitWhenIdleIfNoWindow) {
+    scheduleHeadlessQuitIfIdle();
+  }
+}
+
+function runHeadlessPdfToJpg(
+  filePaths: string[],
+  quitWhenIdleIfNoWindow: boolean
+): Promise<void> {
+  activeHeadlessJobs += 1;
+  headlessQueue = headlessQueue
+    .then(() => executeHeadlessPdfToJpg(filePaths, quitWhenIdleIfNoWindow))
+    .catch((err) => {
+      showDesktopNotification(
+        'FolioVault — PDF to JPG Failed',
+        err instanceof Error ? err.message : 'JPG conversion failed.'
+      );
+    })
+    .finally(() => {
+      activeHeadlessJobs = Math.max(0, activeHeadlessJobs - 1);
+      if (quitWhenIdleIfNoWindow) {
+        scheduleHeadlessQuitIfIdle();
+      }
+    });
+  return headlessQueue;
+}
+
 async function createMainWindow(): Promise<void> {
   const distDir = resolveFrontendDistDir();
+
+  if (process.platform === 'darwin') {
+    void app.dock?.show();
+  }
 
   mainWindow = new BrowserWindow({
     width: 1280,
@@ -147,19 +418,7 @@ async function createMainWindow(): Promise<void> {
   });
 
   // Security: prevent opening arbitrary external popups or navigating away from app
-  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  mainWindow.webContents.on('will-navigate', (event, targetUrl) => {
-    const allowedOrigin = process.env.FOLIOVAULT_APP_URL
-      ? new URL(process.env.FOLIOVAULT_APP_URL).origin
-      : 'app://foliovault';
-    try {
-      if (new URL(targetUrl).origin !== allowedOrigin) {
-        event.preventDefault();
-      }
-    } catch {
-      event.preventDefault();
-    }
-  });
+  attachWindowNavigationSecurity(mainWindow);
 
   const devOrCustomUrl = process.env.FOLIOVAULT_APP_URL?.trim();
   if (devOrCustomUrl) {
@@ -234,9 +493,18 @@ if (process.argv.includes('--register-context-menu')) {
       const parsed = parseDesktopProtocolUrl(rawUrl);
       if (!parsed) return;
       if (!app.isReady()) {
-        void buildPayload(parsed.action, parsed.filePaths).then((payload) => {
-          pendingLaunch = payload;
-        });
+        pendingColdProtocolLaunch = parsed;
+        if (
+          process.platform === 'darwin' &&
+          isDirectHeadlessAction(parsed.action) &&
+          parsed.filePaths.length > 0
+        ) {
+          app.dock?.hide();
+        }
+        return;
+      }
+      if (isDirectHeadlessAction(parsed.action) && parsed.filePaths.length > 0) {
+        void runHeadlessPdfToJpg(parsed.filePaths, !mainWindow);
         return;
       }
       void buildPayload(parsed.action, parsed.filePaths).then((payload) => {
@@ -245,12 +513,20 @@ if (process.argv.includes('--register-context-menu')) {
     });
 
     app.on('second-instance', (_event, commandLine) => {
-      void buildPayloadFromArgv(commandLine).then((payload) => {
+      const parsed = parseDesktopLaunchArgs(commandLine);
+      if (isDirectHeadlessAction(parsed.action) && parsed.filePaths.length > 0) {
+        void runHeadlessPdfToJpg(parsed.filePaths, !mainWindow);
+        return;
+      }
+      void buildPayload(parsed.action, parsed.filePaths).then((payload) => {
         dispatchLaunchPayload(payload);
       });
     });
 
     app.whenReady().then(async () => {
+      if (process.platform === 'win32') {
+        app.setAppUserModelId('com.foliovault.desktop');
+      }
       app.setAsDefaultProtocolClient('foliovault');
       registerLocalFrontendProtocol(resolveFrontendDistDir());
 
@@ -264,6 +540,56 @@ if (process.argv.includes('--register-context-menu')) {
         pendingLaunch = null;
         return current;
       });
+
+      ipcMain.handle('foliovault:get-headless-pdf-to-jpg-job', () => {
+        if (!currentHeadlessJob) return null;
+        return {
+          jobId: currentHeadlessJob.jobId,
+          files: currentHeadlessJob.files,
+          errors: currentHeadlessJob.errors,
+        };
+      });
+
+      ipcMain.handle(
+        'foliovault:save-direct-jpg-page',
+        async (
+          _event,
+          input: {
+            jobId: string;
+            sourcePath: string;
+            pageNumber: number;
+            totalPages: number;
+            bytes: Uint8Array;
+          }
+        ) => {
+          if (!currentHeadlessJob || input.jobId !== currentHeadlessJob.jobId) {
+            throw new Error('Unauthorized or expired JPG export job.');
+          }
+          const resolvedSource = path.resolve(input.sourcePath);
+          if (!currentHeadlessJob.allowedSourcePaths.has(resolvedSource)) {
+            throw new Error('Source PDF path is not part of active conversion job.');
+          }
+          const savedPath = await writeDirectJpgFile(
+            resolvedSource,
+            input.pageNumber,
+            input.totalPages,
+            new Uint8Array(input.bytes)
+          );
+          return { savedPath };
+        }
+      );
+
+      ipcMain.handle(
+        'foliovault:complete-headless-pdf-to-jpg',
+        (
+          _event,
+          payload: { jobId: string; results: HeadlessFileResult[] }
+        ) => {
+          if (currentHeadlessJob && payload.jobId === currentHeadlessJob.jobId) {
+            currentHeadlessJob.resolveDone(payload.results);
+          }
+        }
+      );
 
       ipcMain.handle('foliovault:register-context-menu', async () => {
         try {
@@ -289,12 +615,29 @@ if (process.argv.includes('--register-context-menu')) {
         }
       });
 
-      if (!pendingLaunch) {
+      if (pendingColdProtocolLaunch) {
+        const coldUrl = pendingColdProtocolLaunch;
+        pendingColdProtocolLaunch = null;
+        if (isDirectHeadlessAction(coldUrl.action) && coldUrl.filePaths.length > 0) {
+          void runHeadlessPdfToJpg(coldUrl.filePaths, true);
+          return;
+        }
+        pendingLaunch = await buildPayload(coldUrl.action, coldUrl.filePaths);
+      } else {
+        const cliParsed = parseDesktopLaunchArgs(process.argv);
+        if (isDirectHeadlessAction(cliParsed.action) && cliParsed.filePaths.length > 0) {
+          if (process.platform === 'darwin') {
+            app.dock?.hide();
+          }
+          void runHeadlessPdfToJpg(cliParsed.filePaths, true);
+          return;
+        }
+
         if (queuedMacFiles.length > 0) {
           const action = queuedMacFiles.length > 1 ? 'merge' : 'viewer';
           pendingLaunch = await buildPayload(action, queuedMacFiles.splice(0));
-        } else {
-          pendingLaunch = await buildPayloadFromArgv(process.argv);
+        } else if (!pendingLaunch) {
+          pendingLaunch = await buildPayload(cliParsed.action, cliParsed.filePaths);
         }
       }
 
@@ -302,13 +645,21 @@ if (process.argv.includes('--register-context-menu')) {
     });
 
     app.on('window-all-closed', () => {
-      if (process.platform !== 'darwin') {
+      if (
+        process.platform !== 'darwin' &&
+        activeHeadlessJobs === 0 &&
+        !pendingHeadlessQuit
+      ) {
         app.quit();
       }
     });
 
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) {
+      if (
+        BrowserWindow.getAllWindows().length === 0 &&
+        activeHeadlessJobs === 0 &&
+        !pendingHeadlessQuit
+      ) {
         void createMainWindow();
       }
     });

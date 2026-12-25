@@ -13,6 +13,29 @@ export interface DesktopLaunchPayload {
   errors: string[];
 }
 
+export interface HeadlessPdfToJpgJob {
+  jobId: string;
+  files: DesktopLaunchFile[];
+  errors: string[];
+}
+
+export interface SaveDirectJpgPageInput {
+  jobId: string;
+  sourcePath: string;
+  pageNumber: number;
+  totalPages: number;
+  bytes: Uint8Array;
+}
+
+export interface HeadlessFileResult {
+  sourcePath: string;
+  name: string;
+  ok: boolean;
+  pageCount: number;
+  savedPaths: string[];
+  error?: string;
+}
+
 contextBridge.exposeInMainWorld('folioVaultDesktop', {
   isElectron: true,
   platform: process.platform,
@@ -32,6 +55,17 @@ contextBridge.exposeInMainWorld('folioVaultDesktop', {
       ipcRenderer.removeListener('foliovault:launch-action', listener);
     };
   },
+  getHeadlessPdfToJpgJob: (): Promise<HeadlessPdfToJpgJob | null> =>
+    ipcRenderer.invoke('foliovault:get-headless-pdf-to-jpg-job'),
+  saveDirectJpgPage: (
+    input: SaveDirectJpgPageInput
+  ): Promise<{ savedPath: string }> =>
+    ipcRenderer.invoke('foliovault:save-direct-jpg-page', input),
+  completeHeadlessPdfToJpg: (payload: {
+    jobId: string;
+    results: HeadlessFileResult[];
+  }): Promise<void> =>
+    ipcRenderer.invoke('foliovault:complete-headless-pdf-to-jpg', payload),
   registerContextMenu: (): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke('foliovault:register-context-menu'),
   unregisterContextMenu: (): Promise<{ ok: boolean; error?: string }> =>

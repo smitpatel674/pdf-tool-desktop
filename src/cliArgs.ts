@@ -5,6 +5,7 @@ export type DesktopToolId =
   | 'edit'
   | 'organize'
   | 'rotate'
+  | 'pdf-to-jpg'
   | 'pdf-to-images'
   | 'watermark'
   | 'page-numbers'
@@ -19,6 +20,7 @@ export const VALID_DESKTOP_ACTIONS = new Set<DesktopToolId>([
   'edit',
   'organize',
   'rotate',
+  'pdf-to-jpg',
   'pdf-to-images',
   'watermark',
   'page-numbers',
@@ -39,8 +41,8 @@ const ACTION_ALIASES: Record<string, DesktopToolId> = {
   edit: 'edit',
   organize: 'organize',
   rotate: 'rotate',
+  'pdf-to-jpg': 'pdf-to-jpg',
   'pdf-to-images': 'pdf-to-images',
-  'pdf-to-jpg': 'pdf-to-images',
   watermark: 'watermark',
   'page-numbers': 'page-numbers',
   protect: 'protect',
@@ -49,6 +51,10 @@ const ACTION_ALIASES: Record<string, DesktopToolId> = {
   viewer: 'viewer',
   view: 'viewer',
 };
+
+export function isDirectHeadlessAction(action: DesktopToolId): boolean {
+  return action === 'pdf-to-jpg';
+}
 
 export function resolveDesktopAction(raw?: string | null): DesktopToolId {
   if (!raw) return 'viewer';
@@ -132,6 +138,7 @@ export function parseDesktopLaunchArgs(argv: string[]): ParsedDesktopLaunch {
 
 export function getRouteForAction(action: DesktopToolId): string {
   switch (action) {
+    case 'pdf-to-jpg':
     case 'pdf-to-images':
       return '/pdf-to-images';
     case 'page-numbers':
