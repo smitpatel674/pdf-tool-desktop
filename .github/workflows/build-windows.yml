@@ -84,7 +84,10 @@ jobs:
           generate_release_notes: true
 
   build-mac:
-    runs-on: macos-latest
+    # Use the Intel hosted runner explicitly. macos-latest currently maps to
+    # arm64 and may remain queued during capacity shortages; electron-builder
+    # still produces the universal DMG/ZIP from this runner.
+    runs-on: macos-15-intel
 
     steps:
       - name: Checkout desktop repository
