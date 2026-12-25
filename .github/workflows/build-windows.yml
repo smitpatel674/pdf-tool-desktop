@@ -1,4 +1,4 @@
-name: Build Windows Installer (.exe)
+name: Build Desktop Installers (Windows .exe & macOS .dmg)
 
 on:
   push:
@@ -53,16 +53,68 @@ jobs:
         working-directory: desktop
         run: npx electron-builder --win --publish never
 
-      - name: Upload installer artifact
+      - name: Upload Windows installer artifact
         uses: actions/upload-artifact@v4
         with:
           name: FolioVault-Windows-Installer
           path: desktop/release/FolioVault-Setup-*.exe
 
-      - name: Publish GitHub Release
+      - name: Publish Windows release asset
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.release_tag || github.ref_name }}
           name: FolioVault Desktop ${{ inputs.release_tag || github.ref_name }}
           files: desktop/release/FolioVault-Setup-*.exe
+          generate_release_notes: true
+
+  build-mac:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout desktop repository
+        uses: actions/checkout@v5
+        with:
+          path: desktop
+
+      - name: Checkout frontend repository
+        uses: actions/checkout@v5
+        with:
+          repository: smitpatel674/pdf-tool-frontend
+          path: frontend
+          token: ${{ secrets.FRONTEND_READ_TOKEN || github.token }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install and build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Install, test, and build desktop
+        working-directory: desktop
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Package macOS Universal DMG (.dmg)
+        working-directory: desktop
+        run: npx electron-builder --mac --publish never
+
+      - name: Upload macOS DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FolioVault-Mac-Installer
+          path: desktop/release/FolioVault-Mac-*.dmg
+
+      - name: Publish macOS release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag || github.ref_name }}
+          name: FolioVault Desktop ${{ inputs.release_tag || github.ref_name }}
+          files: desktop/release/FolioVault-Mac-*.dmg
           generate_release_notes: true

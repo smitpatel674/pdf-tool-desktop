@@ -8,6 +8,10 @@ files:
 extraResources:
   - from: ../frontend/dist
     to: frontend-dist
+protocols:
+  - name: FolioVault Action
+    schemes:
+      - foliovault
 win:
   target:
     - target: nsis
@@ -25,8 +29,11 @@ fileAssociations:
     role: Editor
 mac:
   category: public.app-category.productivity
+  artifactName: FolioVault-Mac-${version}.${ext}
   target:
-    - dmg
+    - target: dmg
+      arch:
+        - universal
 linux:
   target:
     - AppImage

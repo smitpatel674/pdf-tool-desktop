@@ -50,14 +50,51 @@ const ACTION_ALIASES: Record<string, DesktopToolId> = {
   view: 'viewer',
 };
 
+export function resolveDesktopAction(raw?: string | null): DesktopToolId {
+  if (!raw) return 'viewer';
+  const normalized = raw.trim().toLowerCase();
+  return ACTION_ALIASES[normalized] ?? 'viewer';
+}
+
+/**
+ * Parses `foliovault://open?action=split&file=/Users/alice/doc.pdf` URLs
+ * used by macOS Finder Quick Actions and warm launches.
+ */
+export function parseDesktopProtocolUrl(
+  rawUrl: string
+): ParsedDesktopLaunch | null {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'foliovault:') return null;
+
+    const action = resolveDesktopAction(parsed.searchParams.get('action'));
+    const files = parsed.searchParams
+      .getAll('file')
+      .map((f) => f.trim())
+      .filter((f) => f.toLowerCase().endsWith('.pdf'));
+
+    return {
+      action,
+      filePaths: Array.from(new Set(files)),
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Parses Electron process.argv (or second-instance argv) from Windows Explorer
- * context-menu invocations such as:
- *   FolioVault.exe --action=split "C:\Users\Alice\contract.pdf"
- *   FolioVault.exe --action merge "a.pdf" "b.pdf"
- *   FolioVault.exe "C:\Users\Alice\doc.pdf"
+ * context-menu invocations, macOS Finder args, or foliovault:// protocol URLs.
  */
 export function parseDesktopLaunchArgs(argv: string[]): ParsedDesktopLaunch {
+  // Check if a foliovault:// URL was passed on argv
+  for (const raw of argv) {
+    if (raw && raw.startsWith('foliovault://')) {
+      const urlLaunch = parseDesktopProtocolUrl(raw);
+      if (urlLaunch) return urlLaunch;
+    }
+  }
+
   let action: DesktopToolId = 'viewer';
   const filePaths: string[] = [];
 
@@ -66,18 +103,12 @@ export function parseDesktopLaunchArgs(argv: string[]): ParsedDesktopLaunch {
     if (!raw) continue;
 
     if (raw.startsWith('--action=')) {
-      const candidate = raw.slice('--action='.length).trim().toLowerCase();
-      if (candidate in ACTION_ALIASES) {
-        action = ACTION_ALIASES[candidate];
-      }
+      action = resolveDesktopAction(raw.slice('--action='.length));
       continue;
     }
 
     if (raw === '--action' && i + 1 < argv.length) {
-      const candidate = argv[i + 1].trim().toLowerCase();
-      if (candidate in ACTION_ALIASES) {
-        action = ACTION_ALIASES[candidate];
-      }
+      action = resolveDesktopAction(argv[i + 1]);
       i += 1;
       continue;
     }

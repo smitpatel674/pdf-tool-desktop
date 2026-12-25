@@ -32,8 +32,8 @@ contextBridge.exposeInMainWorld('folioVaultDesktop', {
       ipcRenderer.removeListener('foliovault:launch-action', listener);
     };
   },
-  registerWindowsContextMenu: (): Promise<{ ok: boolean; error?: string }> =>
+  registerContextMenu: (): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke('foliovault:register-context-menu'),
-  unregisterWindowsContextMenu: (): Promise<{ ok: boolean; error?: string }> =>
+  unregisterContextMenu: (): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke('foliovault:unregister-context-menu'),
 });

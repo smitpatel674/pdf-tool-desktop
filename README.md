@@ -46,12 +46,19 @@ npm run dev
 
 # Build Windows NSIS installer (.exe) with Explorer context-menu registration
 npm run dist:win
+
+# Build macOS Universal DMG (.dmg) on macOS
+npm run dist:mac
+
+# Install/Remove macOS Finder Quick Actions locally during dev
+./scripts/install-mac-quick-actions.sh
+./scripts/unregister-mac-quick-actions.sh
 ```
 
-## Publishing the Windows `.exe` Release (GitHub Actions)
+## Publishing Windows `.exe` & macOS `.dmg` Releases (GitHub Actions)
 
-Even from macOS or Linux, you can build `FolioVault-Setup-1.0.0.exe` automatically using [`.github/workflows/build-windows.yml`](.github/workflows/build-windows.yml):
+GitHub Actions automatically builds both installers using [`.github/workflows/build-windows.yml`](.github/workflows/build-windows.yml):
 
-1. Open the **`pdf-tool-desktop`** repository on GitHub → **Actions** → **Build Windows Installer (.exe)**.
+1. Open **`pdf-tool-desktop`** on GitHub → **Actions** → **Build Desktop Installers (Windows .exe & macOS .dmg)**.
 2. Click **Run workflow** (or push a tag like `git tag v1.0.0 && git push origin v1.0.0`).
-3. GitHub Actions checks out `pdf-tool-frontend` + `pdf-tool-desktop`, builds `frontend/dist`, packages `FolioVault-Setup-1.0.0.exe`, and publishes it to **Releases** (`.../releases/latest/download/FolioVault-Setup-1.0.0.exe`).
+3. GitHub Actions checks out `pdf-tool-frontend` + `pdf-tool-desktop`, builds `frontend/dist`, packages `FolioVault-Setup-1.0.0.exe` (Windows) and `FolioVault-Mac-1.0.0.dmg` (macOS Universal), and publishes both to **Releases**.

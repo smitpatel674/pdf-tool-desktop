@@ -2,13 +2,22 @@ import { describe, it, expect, afterAll } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { getRouteForAction, parseDesktopLaunchArgs } from '../cliArgs.js';
+import {
+  getRouteForAction,
+  parseDesktopLaunchArgs,
+  parseDesktopProtocolUrl,
+} from '../cliArgs.js';
 import {
   buildWindowsRegistrySpecs,
   PDF_SHELL_ROOT_KEY,
   WINDOWS_CONTEXT_MENU_ITEMS,
 } from '../contextMenuRegistry.js';
 import { readValidatedLocalPdf } from '../fileSecurity.js';
+import {
+  getMacWorkflowFolderName,
+  registerMacQuickActions,
+  unregisterMacQuickActions,
+} from '../macQuickActions.js';
 
 describe('FolioVault Desktop Wrapper', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'foliovault-desktop-'));
@@ -79,5 +88,42 @@ describe('FolioVault Desktop Wrapper', () => {
     const txtFile = path.join(tmpDir, 'notes.txt');
     fs.writeFileSync(txtFile, '%PDF-1.7');
     await expect(readValidatedLocalPdf(txtFile)).rejects.toThrow(/Unsupported file extension/);
+  });
+
+  it('parses foliovault:// protocol URLs for macOS Finder Quick Actions', () => {
+    const parsed = parseDesktopProtocolUrl(
+      'foliovault://open?action=merge&file=%2FUsers%2Falice%2Fa.pdf&file=%2FUsers%2Falice%2Fb.pdf'
+    );
+    expect(parsed).toEqual({
+      action: 'merge',
+      filePaths: ['/Users/alice/a.pdf', '/Users/alice/b.pdf'],
+    });
+  });
+
+  it('creates and removes macOS Finder Quick Action .workflow bundles', async () => {
+    const servicesDir = path.join(tmpDir, 'Services');
+    await registerMacQuickActions(servicesDir);
+
+    const splitPlist = path.join(
+      servicesDir,
+      getMacWorkflowFolderName('Split PDF'),
+      'Contents',
+      'Info.plist'
+    );
+    const splitDoc = path.join(
+      servicesDir,
+      getMacWorkflowFolderName('Split PDF'),
+      'Contents',
+      'document.wflow'
+    );
+    expect(fs.existsSync(splitPlist)).toBe(true);
+    const xml = fs.readFileSync(splitDoc, 'utf8');
+    expect(xml).toContain('ACTION=split');
+    expect(xml).toContain('&amp;file=$ENCODED');
+    expect(xml).not.toContain('&amp;amp;');
+    expect(xml).toContain('foliovault://open?');
+
+    await unregisterMacQuickActions(servicesDir);
+    expect(fs.existsSync(splitPlist)).toBe(false);
   });
 });

@@ -2,7 +2,12 @@ import { app, BrowserWindow, ipcMain, net, protocol } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { getRouteForAction, parseDesktopLaunchArgs } from './cliArgs.js';
+import {
+  getRouteForAction,
+  parseDesktopLaunchArgs,
+  parseDesktopProtocolUrl,
+  type DesktopToolId,
+} from './cliArgs.js';
 import {
   registerWindowsContextMenu,
   unregisterWindowsContextMenu,
@@ -11,6 +16,10 @@ import {
   readValidatedLocalPdf,
   type LocalPdfPayload,
 } from './fileSecurity.js';
+import {
+  registerMacQuickActions,
+  unregisterMacQuickActions,
+} from './macQuickActions.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -37,6 +46,7 @@ protocol.registerSchemesAsPrivileged([
 
 let mainWindow: BrowserWindow | null = null;
 let pendingLaunch: DesktopLaunchPayload | null = null;
+const queuedMacFiles: string[] = [];
 
 function resolveFrontendDistDir(): string {
   const packagedDist = path.join(process.resourcesPath, 'frontend-dist');
@@ -46,18 +56,18 @@ function resolveFrontendDistDir(): string {
   return path.resolve(__dirname, '../../frontend/dist');
 }
 
-async function buildPayloadFromArgv(
-  argv: string[]
+async function buildPayload(
+  action: DesktopToolId,
+  filePaths: string[]
 ): Promise<DesktopLaunchPayload | null> {
-  const parsed = parseDesktopLaunchArgs(argv);
-  if (parsed.filePaths.length === 0 && parsed.action === 'viewer') {
+  if (filePaths.length === 0 && action === 'viewer') {
     return null;
   }
 
   const files: LocalPdfPayload[] = [];
   const errors: string[] = [];
 
-  for (const filePath of parsed.filePaths) {
+  for (const filePath of filePaths) {
     try {
       const payload = await readValidatedLocalPdf(filePath);
       files.push(payload);
@@ -69,11 +79,18 @@ async function buildPayloadFromArgv(
   }
 
   return {
-    action: parsed.action,
-    route: getRouteForAction(parsed.action),
+    action,
+    route: getRouteForAction(action),
     files,
     errors,
   };
+}
+
+async function buildPayloadFromArgv(
+  argv: string[]
+): Promise<DesktopLaunchPayload | null> {
+  const parsed = parseDesktopLaunchArgs(argv);
+  return buildPayload(parsed.action, parsed.filePaths);
 }
 
 function dispatchLaunchPayload(payload: DesktopLaunchPayload | null): void {
@@ -162,16 +179,32 @@ async function createMainWindow(): Promise<void> {
   });
 }
 
+async function registerOsIntegration(): Promise<void> {
+  if (process.platform === 'win32') {
+    await registerWindowsContextMenu(process.execPath);
+  } else if (process.platform === 'darwin') {
+    await registerMacQuickActions();
+  }
+}
+
+async function unregisterOsIntegration(): Promise<void> {
+  if (process.platform === 'win32') {
+    await unregisterWindowsContextMenu();
+  } else if (process.platform === 'darwin') {
+    await unregisterMacQuickActions();
+  }
+}
+
 // Handle CLI registry helpers directly when invoked without launching GUI
 if (process.argv.includes('--register-context-menu')) {
-  registerWindowsContextMenu(process.execPath)
+  registerOsIntegration()
     .then(() => process.exit(0))
     .catch((err) => {
       console.error(err);
       process.exit(1);
     });
 } else if (process.argv.includes('--unregister-context-menu')) {
-  unregisterWindowsContextMenu()
+  unregisterOsIntegration()
     .then(() => process.exit(0))
     .catch((err) => {
       console.error(err);
@@ -182,6 +215,35 @@ if (process.argv.includes('--register-context-menu')) {
   if (!gotLock) {
     app.quit();
   } else {
+    // macOS: handle double-click / Finder "Open With" PDF events
+    app.on('open-file', (event, filePath) => {
+      event.preventDefault();
+      if (!filePath.toLowerCase().endsWith('.pdf')) return;
+      if (!app.isReady()) {
+        queuedMacFiles.push(filePath);
+        return;
+      }
+      void buildPayload('viewer', [filePath]).then((payload) => {
+        dispatchLaunchPayload(payload);
+      });
+    });
+
+    // macOS: handle foliovault://open?action=...&file=... from Finder Quick Actions
+    app.on('open-url', (event, rawUrl) => {
+      event.preventDefault();
+      const parsed = parseDesktopProtocolUrl(rawUrl);
+      if (!parsed) return;
+      if (!app.isReady()) {
+        void buildPayload(parsed.action, parsed.filePaths).then((payload) => {
+          pendingLaunch = payload;
+        });
+        return;
+      }
+      void buildPayload(parsed.action, parsed.filePaths).then((payload) => {
+        dispatchLaunchPayload(payload);
+      });
+    });
+
     app.on('second-instance', (_event, commandLine) => {
       void buildPayloadFromArgv(commandLine).then((payload) => {
         dispatchLaunchPayload(payload);
@@ -189,11 +251,12 @@ if (process.argv.includes('--register-context-menu')) {
     });
 
     app.whenReady().then(async () => {
+      app.setAsDefaultProtocolClient('foliovault');
       registerLocalFrontendProtocol(resolveFrontendDistDir());
 
-      // Ensure Windows Explorer context-menu commands exist when running packaged on Windows
-      if (process.platform === 'win32' && app.isPackaged) {
-        registerWindowsContextMenu(process.execPath).catch(() => {});
+      // Register Windows context menu or macOS Finder Quick Actions when packaged
+      if (app.isPackaged) {
+        registerOsIntegration().catch(() => {});
       }
 
       ipcMain.handle('foliovault:get-pending-launch', () => {
@@ -204,7 +267,7 @@ if (process.argv.includes('--register-context-menu')) {
 
       ipcMain.handle('foliovault:register-context-menu', async () => {
         try {
-          await registerWindowsContextMenu(process.execPath);
+          await registerOsIntegration();
           return { ok: true };
         } catch (err) {
           return {
@@ -216,7 +279,7 @@ if (process.argv.includes('--register-context-menu')) {
 
       ipcMain.handle('foliovault:unregister-context-menu', async () => {
         try {
-          await unregisterWindowsContextMenu();
+          await unregisterOsIntegration();
           return { ok: true };
         } catch (err) {
           return {
@@ -226,7 +289,15 @@ if (process.argv.includes('--register-context-menu')) {
         }
       });
 
-      pendingLaunch = await buildPayloadFromArgv(process.argv);
+      if (!pendingLaunch) {
+        if (queuedMacFiles.length > 0) {
+          const action = queuedMacFiles.length > 1 ? 'merge' : 'viewer';
+          pendingLaunch = await buildPayload(action, queuedMacFiles.splice(0));
+        } else {
+          pendingLaunch = await buildPayloadFromArgv(process.argv);
+        }
+      }
+
       await createMainWindow();
     });
 
