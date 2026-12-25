@@ -435,12 +435,15 @@ async function createMainWindow(): Promise<void> {
     void app.dock?.show();
   }
 
+  const windowIconPath = path.resolve(__dirname, '../build/icon.png');
+
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 840,
     minWidth: 960,
     minHeight: 640,
-    title: 'FolioVault — Privacy-First PDF Editor',
+    title: 'VaultPDF — Privacy-First PDF Editor',
+    ...(fs.existsSync(windowIconPath) ? { icon: windowIconPath } : {}),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),

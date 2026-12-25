@@ -17,6 +17,7 @@ publish:
     owner: smitpatel674
     repo: pdf-tool-desktop
 win:
+  icon: build/icon.ico
   target:
     - target: nsis
       arch:
@@ -32,6 +33,7 @@ fileAssociations:
     name: FolioVault PDF Document
     role: Editor
 mac:
+  icon: build/icon.icns
   category: public.app-category.productivity
   artifactName: FolioVault-Mac.${ext}
   target:
@@ -39,5 +41,6 @@ mac:
       arch:
         - universal
 linux:
+  icon: build/icon.png
   target:
     - AppImage
