@@ -1,12 +1,25 @@
 export type DesktopToolId =
   | 'merge'
   | 'split'
+  | 'extract-pages'
+  | 'delete-pages'
   | 'compress'
+  | 'repair'
+  | 'ocr'
+  | 'pdf-to-pdfa'
   | 'edit'
+  | 'sign'
+  | 'fill-forms'
   | 'organize'
   | 'rotate'
+  | 'crop'
   | 'pdf-to-jpg'
   | 'pdf-to-images'
+  | 'pdf-to-word'
+  | 'pdf-to-excel'
+  | 'pdf-to-pptx'
+  | 'redact'
+  | 'compare'
   | 'watermark'
   | 'page-numbers'
   | 'protect'
@@ -16,12 +29,25 @@ export type DesktopToolId =
 export const VALID_DESKTOP_ACTIONS = new Set<DesktopToolId>([
   'merge',
   'split',
+  'extract-pages',
+  'delete-pages',
   'compress',
+  'repair',
+  'ocr',
+  'pdf-to-pdfa',
   'edit',
+  'sign',
+  'fill-forms',
   'organize',
   'rotate',
+  'crop',
   'pdf-to-jpg',
   'pdf-to-images',
+  'pdf-to-word',
+  'pdf-to-excel',
+  'pdf-to-pptx',
+  'redact',
+  'compare',
   'watermark',
   'page-numbers',
   'protect',
@@ -37,12 +63,25 @@ export interface ParsedDesktopLaunch {
 const ACTION_ALIASES: Record<string, DesktopToolId> = {
   merge: 'merge',
   split: 'split',
+  'extract-pages': 'extract-pages',
+  'delete-pages': 'delete-pages',
   compress: 'compress',
+  repair: 'repair',
+  ocr: 'ocr',
+  'pdf-to-pdfa': 'pdf-to-pdfa',
   edit: 'edit',
+  sign: 'sign',
+  'fill-forms': 'fill-forms',
   organize: 'organize',
   rotate: 'rotate',
+  crop: 'crop',
   'pdf-to-jpg': 'pdf-to-jpg',
   'pdf-to-images': 'pdf-to-images',
+  'pdf-to-word': 'pdf-to-word',
+  'pdf-to-excel': 'pdf-to-excel',
+  'pdf-to-pptx': 'pdf-to-pptx',
+  redact: 'redact',
+  compare: 'compare',
   watermark: 'watermark',
   'page-numbers': 'page-numbers',
   protect: 'protect',
