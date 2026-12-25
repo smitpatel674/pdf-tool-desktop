@@ -14,7 +14,9 @@
     "dist:mac": "npm --prefix ../frontend run build && npm run build && electron-builder --mac",
     "dist:dir": "npm --prefix ../frontend run build && npm run build && electron-builder --dir"
   },
-  "dependencies": {},
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
   "devDependencies": {
     "@types/node": "^22.13.4",
     "electron": "^35.1.5",

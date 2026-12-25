@@ -1,4 +1,12 @@
-import { app, BrowserWindow, ipcMain, net, Notification, protocol } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  net,
+  Notification,
+  protocol,
+  shell,
+} from 'electron';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -24,6 +32,7 @@ import {
   registerMacQuickActions,
   unregisterMacQuickActions,
 } from './macQuickActions.js';
+import { createDesktopUpdater } from './updater.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -66,9 +75,35 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 let mainWindow: BrowserWindow | null = null;
+let desktopUpdater: ReturnType<typeof createDesktopUpdater> | null = null;
 let pendingLaunch: DesktopLaunchPayload | null = null;
 let pendingColdProtocolLaunch: ParsedDesktopLaunch | null = null;
 const queuedMacFiles: string[] = [];
+
+function getDesktopUpdater(): ReturnType<typeof createDesktopUpdater> {
+  if (!desktopUpdater) {
+    desktopUpdater = createDesktopUpdater({
+      currentVersion: app.getVersion(),
+      isPackaged: app.isPackaged,
+      platform: process.platform,
+      getMainWindow: () => mainWindow,
+      openExternal: (url) => shell.openExternal(url),
+      notifyReady: (version) => {
+        if (Notification.isSupported()) {
+          new Notification({
+            title: 'FolioVault Update Available',
+            body:
+              process.platform === 'win32'
+                ? `Version ${version} has been downloaded and is ready to install.`
+                : `Version ${version} is ready to download from GitHub Releases.`,
+            silent: true,
+          }).show();
+        }
+      },
+    });
+  }
+  return desktopUpdater;
+}
 
 let activeHeadlessJobs = 0;
 let pendingHeadlessQuit = false;
@@ -433,6 +468,12 @@ async function createMainWindow(): Promise<void> {
     );
   }
 
+  const updater = getDesktopUpdater();
+
+  mainWindow.webContents.once('did-finish-load', () => {
+    void updater.checkForUpdates({ silentError: true });
+  });
+
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
@@ -613,6 +654,24 @@ if (process.argv.includes('--register-context-menu')) {
             error: err instanceof Error ? err.message : 'Unregistration failed',
           };
         }
+      });
+
+      ipcMain.handle('foliovault:get-app-version', () => app.getVersion());
+
+      ipcMain.handle('foliovault:get-update-status', () => {
+        return getDesktopUpdater().getStatus();
+      });
+
+      ipcMain.handle('foliovault:check-for-updates', async () => {
+        return getDesktopUpdater().checkForUpdates();
+      });
+
+      ipcMain.handle('foliovault:install-update', async () => {
+        return getDesktopUpdater().installUpdate();
+      });
+
+      ipcMain.handle('foliovault:open-update-download', async () => {
+        return getDesktopUpdater().openUpdateDownload();
       });
 
       if (pendingColdProtocolLaunch) {

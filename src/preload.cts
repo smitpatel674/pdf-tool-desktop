@@ -36,6 +36,21 @@ export interface HeadlessFileResult {
   error?: string;
 }
 
+export type DesktopUpdateState =
+  | { status: 'idle' }
+  | { status: 'checking' }
+  | {
+      status: 'available';
+      version: string;
+      platform: 'win32' | 'darwin';
+      downloadUrl?: string;
+      releaseUrl?: string;
+    }
+  | { status: 'downloading'; version: string; percent: number }
+  | { status: 'downloaded'; version: string }
+  | { status: 'not-available'; version: string }
+  | { status: 'error'; message: string };
+
 contextBridge.exposeInMainWorld('folioVaultDesktop', {
   isElectron: true,
   platform: process.platform,
@@ -70,4 +85,28 @@ contextBridge.exposeInMainWorld('folioVaultDesktop', {
     ipcRenderer.invoke('foliovault:register-context-menu'),
   unregisterContextMenu: (): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke('foliovault:unregister-context-menu'),
+  getAppVersion: (): Promise<string> =>
+    ipcRenderer.invoke('foliovault:get-app-version'),
+  getUpdateStatus: (): Promise<DesktopUpdateState> =>
+    ipcRenderer.invoke('foliovault:get-update-status'),
+  checkForUpdates: (): Promise<DesktopUpdateState> =>
+    ipcRenderer.invoke('foliovault:check-for-updates'),
+  installUpdate: (): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('foliovault:install-update'),
+  openUpdateDownload: (): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('foliovault:open-update-download'),
+  onUpdateStatus: (
+    callback: (status: DesktopUpdateState) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      status: DesktopUpdateState
+    ) => {
+      callback(status);
+    };
+    ipcRenderer.on('foliovault:update-status', listener);
+    return () => {
+      ipcRenderer.removeListener('foliovault:update-status', listener);
+    };
+  },
 });

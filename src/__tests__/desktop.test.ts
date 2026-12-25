@@ -193,4 +193,61 @@ describe('FolioVault Desktop Wrapper', () => {
       path.join(outDir, 'sample (2).jpg')
     );
   });
+
+  it('compares semver versions and selects trusted macOS .dmg release assets only when newer', async () => {
+    const { compareSemver, selectMacDmgAsset } = await import('../updater.js');
+
+    expect(compareSemver('1.0.1', '1.0.0')).toBe(1);
+    expect(compareSemver('v1.2.0', '1.1.9')).toBe(1);
+    expect(compareSemver('1.0.0', 'v1.0.0')).toBe(0);
+    expect(compareSemver('1.0.0', '1.0.2')).toBe(-1);
+
+    const payload = {
+      tag_name: 'v1.1.0',
+      html_url: 'https://github.com/smitpatel674/pdf-tool-desktop/releases/tag/v1.1.0',
+      draft: false,
+      prerelease: false,
+      assets: [
+        {
+          name: 'FolioVault-Setup.exe',
+          browser_download_url:
+            'https://github.com/smitpatel674/pdf-tool-desktop/releases/download/v1.1.0/FolioVault-Setup.exe',
+        },
+        {
+          name: 'FolioVault-Mac.dmg',
+          browser_download_url:
+            'https://github.com/smitpatel674/pdf-tool-desktop/releases/download/v1.1.0/FolioVault-Mac.dmg',
+        },
+      ],
+    };
+
+    const match = selectMacDmgAsset(payload, '1.0.0');
+    expect(match).toEqual({
+      version: '1.1.0',
+      downloadUrl:
+        'https://github.com/smitpatel674/pdf-tool-desktop/releases/download/v1.1.0/FolioVault-Mac.dmg',
+      releaseUrl:
+        'https://github.com/smitpatel674/pdf-tool-desktop/releases/tag/v1.1.0',
+    });
+
+    // Equal or older version -> null
+    expect(selectMacDmgAsset(payload, '1.1.0')).toBeNull();
+    expect(selectMacDmgAsset(payload, '2.0.0')).toBeNull();
+
+    // Untrusted external URL -> rejected cleanly
+    expect(
+      selectMacDmgAsset(
+        {
+          ...payload,
+          assets: [
+            {
+              name: 'FolioVault-Mac.dmg',
+              browser_download_url: 'https://evil.example.com/FolioVault-Mac.dmg',
+            },
+          ],
+        },
+        '1.0.0'
+      )
+    ).toBeNull();
+  });
 });

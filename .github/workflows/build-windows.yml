@@ -42,6 +42,16 @@ jobs:
           npm ci
           npm run build
 
+      - name: Sync desktop package version from release tag
+        working-directory: desktop
+        shell: bash
+        run: |
+          TAG="${{ inputs.release_tag || github.ref_name }}"
+          VER="${TAG#v}"
+          if [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            npm version "$VER" --no-git-tag-version --allow-same-version
+          fi
+
       - name: Install, test, and build desktop
         working-directory: desktop
         run: |
@@ -57,14 +67,20 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: FolioVault-Windows-Installer
-          path: desktop/release/FolioVault-Setup-*.exe
+          path: |
+            desktop/release/FolioVault-Setup*.exe
+            desktop/release/FolioVault-Setup*.exe.blockmap
+            desktop/release/latest.yml
 
       - name: Publish Windows release asset
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.release_tag || github.ref_name }}
           name: FolioVault Desktop ${{ inputs.release_tag || github.ref_name }}
-          files: desktop/release/FolioVault-Setup-*.exe
+          files: |
+            desktop/release/FolioVault-Setup*.exe
+            desktop/release/FolioVault-Setup*.exe.blockmap
+            desktop/release/latest.yml
           generate_release_notes: true
 
   build-mac:
@@ -94,6 +110,16 @@ jobs:
           npm ci
           npm run build
 
+      - name: Sync desktop package version from release tag
+        working-directory: desktop
+        shell: bash
+        run: |
+          TAG="${{ inputs.release_tag || github.ref_name }}"
+          VER="${TAG#v}"
+          if [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            npm version "$VER" --no-git-tag-version --allow-same-version
+          fi
+
       - name: Install, test, and build desktop
         working-directory: desktop
         run: |
@@ -109,12 +135,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: FolioVault-Mac-Installer
-          path: desktop/release/FolioVault-Mac-*.dmg
+          path: desktop/release/FolioVault-Mac*.dmg
 
       - name: Publish macOS release asset
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.release_tag || github.ref_name }}
           name: FolioVault Desktop ${{ inputs.release_tag || github.ref_name }}
-          files: desktop/release/FolioVault-Mac-*.dmg
+          files: desktop/release/FolioVault-Mac*.dmg
           generate_release_notes: true

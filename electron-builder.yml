@@ -12,12 +12,16 @@ protocols:
   - name: FolioVault Action
     schemes:
       - foliovault
+publish:
+  - provider: github
+    owner: smitpatel674
+    repo: pdf-tool-desktop
 win:
   target:
     - target: nsis
       arch:
         - x64
-  artifactName: FolioVault-Setup-${version}.${ext}
+  artifactName: FolioVault-Setup.${ext}
 nsis:
   oneClick: false
   perMachine: false
@@ -29,7 +33,7 @@ fileAssociations:
     role: Editor
 mac:
   category: public.app-category.productivity
-  artifactName: FolioVault-Mac-${version}.${ext}
+  artifactName: FolioVault-Mac.${ext}
   target:
     - target: dmg
       arch:
