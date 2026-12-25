@@ -20,12 +20,12 @@ jobs:
 
     steps:
       - name: Checkout desktop repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           path: desktop
 
       - name: Checkout frontend repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           repository: smitpatel674/pdf-tool-frontend
           path: frontend
