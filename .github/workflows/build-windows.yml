@@ -29,6 +29,7 @@ jobs:
         with:
           repository: smitpatel674/pdf-tool-frontend
           path: frontend
+          token: ${{ secrets.FRONTEND_READ_TOKEN || github.token }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
