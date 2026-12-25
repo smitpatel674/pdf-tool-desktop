@@ -5,7 +5,6 @@ export type DesktopToolId =
   | 'delete-pages'
   | 'compress'
   | 'repair'
-  | 'ocr'
   | 'pdf-to-pdfa'
   | 'edit'
   | 'sign'
@@ -33,7 +32,6 @@ export const VALID_DESKTOP_ACTIONS = new Set<DesktopToolId>([
   'delete-pages',
   'compress',
   'repair',
-  'ocr',
   'pdf-to-pdfa',
   'edit',
   'sign',
@@ -67,7 +65,6 @@ const ACTION_ALIASES: Record<string, DesktopToolId> = {
   'delete-pages': 'delete-pages',
   compress: 'compress',
   repair: 'repair',
-  ocr: 'ocr',
   'pdf-to-pdfa': 'pdf-to-pdfa',
   edit: 'edit',
   sign: 'sign',
