@@ -38,6 +38,8 @@ jobs:
 
       - name: Install and build frontend
         working-directory: frontend
+        env:
+          VITE_API_URL: https://pdf-tool-backend-tau.vercel.app
         run: |
           npm ci
           npm run build
@@ -109,6 +111,8 @@ jobs:
 
       - name: Install and build frontend
         working-directory: frontend
+        env:
+          VITE_API_URL: https://pdf-tool-backend-tau.vercel.app
         run: |
           npm ci
           npm run build
