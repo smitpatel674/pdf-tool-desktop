@@ -150,12 +150,12 @@ export function createDesktopUpdater(
     state = next;
     const win = options.getMainWindow();
     if (win && !win.isDestroyed()) {
-      win.webContents.send('foliovault:update-status', next);
+      win.webContents.send('vaultpdf:update-status', next);
     }
   };
 
   async function ensureWinAutoUpdater(): Promise<ElectronAutoUpdaterLike | null> {
-    if ((options.platform !== 'win32' && options.platform !== 'darwin') || !options.isPackaged) {
+    if (options.platform !== 'win32' || !options.isPackaged) {
       return null;
     }
     if (winAutoUpdater) return winAutoUpdater;
@@ -180,7 +180,7 @@ export function createDesktopUpdater(
         setState({
           status: 'available',
           version: pendingTargetVersion,
-          platform: options.platform === 'darwin' ? 'darwin' : 'win32',
+          platform: 'win32',
         });
       });
       instance.on('download-progress', (progress: { percent?: number }) => {
@@ -194,14 +194,6 @@ export function createDesktopUpdater(
         const version = info?.version || pendingTargetVersion;
         setState({ status: 'downloaded', version });
         options.notifyReady?.(version);
-        // The user requested a fully automatic desktop update. Give the
-        // renderer a moment to receive the final status, then let
-        // electron-updater install and relaunch the packaged app.
-        setTimeout(() => {
-          if (state.status === 'downloaded' && winAutoUpdater) {
-            winAutoUpdater.quitAndInstall(false, true);
-          }
-        }, 1200);
       });
       instance.on('update-not-available', () => {
         setState({ status: 'not-available', version: options.currentVersion });
@@ -226,6 +218,13 @@ export function createDesktopUpdater(
       return state;
     }
 
+    if (
+      state.status === 'downloaded' ||
+      (options.platform === 'darwin' && state.status === 'available')
+    ) {
+      return state;
+    }
+
     if (checkingPromise) {
       return checkingPromise;
     }
@@ -243,10 +242,39 @@ export function createDesktopUpdater(
         }
 
         if (options.platform === 'darwin') {
-          const updater = await ensureWinAutoUpdater();
-          if (!updater) return state;
+          // Unsigned macOS .app/.dmg builds cannot self-replace via Squirrel.Mac;
+          // inspect GitHub Releases API directly and surface a 1-click DMG download banner.
           setState({ status: 'checking' });
-          await updater.checkForUpdates();
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 10_000);
+          try {
+            const response = await fetch(GITHUB_RELEASES_API_URL, {
+              headers: {
+                Accept: 'application/vnd.github+json',
+                'User-Agent': `VaultPDF-Desktop/${options.currentVersion}`,
+              },
+              signal: controller.signal,
+            });
+            if (!response.ok) {
+              throw new Error(`Release lookup returned HTTP ${response.status}`);
+            }
+            const json: unknown = await response.json();
+            const match = selectMacDmgAsset(json, options.currentVersion);
+            if (match) {
+              setState({
+                status: 'available',
+                platform: 'darwin',
+                version: match.version,
+                downloadUrl: match.downloadUrl,
+                releaseUrl: match.releaseUrl,
+              });
+              options.notifyReady?.(match.version);
+            } else {
+              setState({ status: 'not-available', version: options.currentVersion });
+            }
+          } finally {
+            clearTimeout(timer);
+          }
           return state;
         }
 
@@ -271,8 +299,8 @@ export function createDesktopUpdater(
   }
 
   async function installUpdate(): Promise<{ ok: boolean; error?: string }> {
-    if ((options.platform !== 'win32' && options.platform !== 'darwin') || !winAutoUpdater) {
-      return { ok: false, error: 'In-place auto-install is only available on packaged desktop builds.' };
+    if (options.platform !== 'win32' || !winAutoUpdater) {
+      return { ok: false, error: 'In-place auto-install is only available on Windows packaged builds.' };
     }
     if (state.status !== 'downloaded') {
       return { ok: false, error: 'No downloaded update is ready to install yet.' };

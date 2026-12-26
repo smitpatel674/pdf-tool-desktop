@@ -119,7 +119,9 @@ function resolveFrontendDistDir(): string {
 }
 
 function getAllowedAppOrigin(): string {
-  const custom = process.env.FOLIOVAULT_APP_URL?.trim();
+  const custom = (
+    process.env.VAULTPDF_APP_URL ?? process.env.FOLIOVAULT_APP_URL
+  )?.trim();
   if (custom) {
     return new URL(custom).origin;
   }
@@ -127,7 +129,9 @@ function getAllowedAppOrigin(): string {
 }
 
 function buildFrontendEntryUrl(searchParams?: Record<string, string>): string {
-  const custom = process.env.FOLIOVAULT_APP_URL?.trim();
+  const custom = (
+    process.env.VAULTPDF_APP_URL ?? process.env.FOLIOVAULT_APP_URL
+  )?.trim();
   const base = custom || 'app://vaultpdf/';
   if (!searchParams) return base;
   const parsed = new URL(base);
@@ -178,7 +182,7 @@ function dispatchLaunchPayload(payload: DesktopLaunchPayload | null): void {
   if (mainWindow && !mainWindow.isDestroyed()) {
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.focus();
-    mainWindow.webContents.send('foliovault:launch-action', payload);
+    mainWindow.webContents.send('vaultpdf:launch-action', payload);
   } else if (app.isReady()) {
     void createMainWindow();
   }
@@ -233,7 +237,7 @@ function notifyHeadlessSummary(
     const only = succeeded[0];
     const folder = path.basename(path.dirname(only.sourcePath)) || 'folder';
     showDesktopNotification(
-      'FolioVault — PDF Converted to JPG',
+      'VaultPDF — PDF Converted to JPG',
       `Saved ${only.savedPaths.length} JPG file${only.savedPaths.length === 1 ? '' : 's'} for "${only.name}" in ${folder}.`
     );
     return;
@@ -241,7 +245,7 @@ function notifyHeadlessSummary(
 
   if (succeeded.length > 0 && failed.length === 0 && readErrors.length === 0) {
     showDesktopNotification(
-      'FolioVault — PDFs Converted to JPG',
+      'VaultPDF — PDFs Converted to JPG',
       `Converted ${succeeded.length} PDFs into ${totalSaved} JPG files.`
     );
     return;
@@ -251,11 +255,11 @@ function notifyHeadlessSummary(
     failed[0]?.error ?? readErrors[0] ?? 'JPG conversion failed.';
   if (succeeded.length > 0) {
     showDesktopNotification(
-      'FolioVault — PDF to JPG Completed with Warnings',
+      'VaultPDF — PDF to JPG Completed with Warnings',
       `Saved ${totalSaved} JPG file${totalSaved === 1 ? '' : 's'}. Error: ${firstFailure}`
     );
   } else {
-    showDesktopNotification('FolioVault — PDF to JPG Failed', firstFailure);
+    showDesktopNotification('VaultPDF — PDF to JPG Failed', firstFailure);
   }
 }
 
@@ -296,12 +300,14 @@ async function executeHeadlessPdfToJpg(
 
   const distDir = resolveFrontendDistDir();
   const hasFrontend =
-    Boolean(process.env.FOLIOVAULT_APP_URL?.trim()) ||
+    Boolean(
+      (process.env.VAULTPDF_APP_URL ?? process.env.FOLIOVAULT_APP_URL)?.trim()
+    ) ||
     fs.existsSync(path.join(distDir, 'index.html'));
 
   if (!hasFrontend) {
     showDesktopNotification(
-      'FolioVault — PDF to JPG Failed',
+      'VaultPDF — PDF to JPG Failed',
       'Frontend bundle is not built.'
     );
     return;
@@ -415,7 +421,7 @@ function runHeadlessPdfToJpg(
     .then(() => executeHeadlessPdfToJpg(filePaths, quitWhenIdleIfNoWindow))
     .catch((err) => {
       showDesktopNotification(
-        'FolioVault — PDF to JPG Failed',
+        'VaultPDF — PDF to JPG Failed',
         err instanceof Error ? err.message : 'JPG conversion failed.'
       );
     })
@@ -458,7 +464,9 @@ async function createMainWindow(): Promise<void> {
   // Security: prevent opening arbitrary external popups or navigating away from app
   attachWindowNavigationSecurity(mainWindow);
 
-  const devOrCustomUrl = process.env.FOLIOVAULT_APP_URL?.trim();
+  const devOrCustomUrl = (
+    process.env.VAULTPDF_APP_URL ?? process.env.FOLIOVAULT_APP_URL
+  )?.trim();
   if (devOrCustomUrl) {
     await mainWindow.loadURL(devOrCustomUrl);
   } else if (fs.existsSync(path.join(distDir, 'index.html'))) {
@@ -466,7 +474,7 @@ async function createMainWindow(): Promise<void> {
   } else {
     await mainWindow.loadURL(
       `data:text/html;charset=utf-8,${encodeURIComponent(
-        '<h2>FolioVault Desktop</h2><p>Build the frontend first (<code>npm --prefix frontend run build</code>) or set <code>FOLIOVAULT_APP_URL=http://localhost:5173</code>.</p>'
+        '<h2>VaultPDF Desktop</h2><p>Build the frontend first (<code>npm --prefix frontend run build</code>) or set <code>VAULTPDF_APP_URL=http://localhost:5173</code>.</p>'
       )}`
     );
   }
@@ -531,7 +539,7 @@ if (process.argv.includes('--register-context-menu')) {
       });
     });
 
-    // macOS: handle foliovault://open?action=...&file=... from Finder Quick Actions
+    // macOS: handle vaultpdf://open?action=...&file=... from Finder Quick Actions
     app.on('open-url', (event, rawUrl) => {
       event.preventDefault();
       const parsed = parseDesktopProtocolUrl(rawUrl);
@@ -569,9 +577,9 @@ if (process.argv.includes('--register-context-menu')) {
 
     app.whenReady().then(async () => {
       if (process.platform === 'win32') {
-        app.setAppUserModelId('com.foliovault.desktop');
+        app.setAppUserModelId('com.vaultpdf.desktop');
       }
-      app.setAsDefaultProtocolClient('foliovault');
+      app.setAsDefaultProtocolClient('vaultpdf');
       registerLocalFrontendProtocol(resolveFrontendDistDir());
 
       // Register Windows context menu or macOS Finder Quick Actions when packaged
@@ -579,13 +587,13 @@ if (process.argv.includes('--register-context-menu')) {
         registerOsIntegration().catch(() => {});
       }
 
-      ipcMain.handle('foliovault:get-pending-launch', () => {
+      ipcMain.handle('vaultpdf:get-pending-launch', () => {
         const current = pendingLaunch;
         pendingLaunch = null;
         return current;
       });
 
-      ipcMain.handle('foliovault:get-headless-pdf-to-jpg-job', () => {
+      ipcMain.handle('vaultpdf:get-headless-pdf-to-jpg-job', () => {
         if (!currentHeadlessJob) return null;
         return {
           jobId: currentHeadlessJob.jobId,
@@ -595,7 +603,7 @@ if (process.argv.includes('--register-context-menu')) {
       });
 
       ipcMain.handle(
-        'foliovault:save-direct-jpg-page',
+        'vaultpdf:save-direct-jpg-page',
         async (
           _event,
           input: {
@@ -624,7 +632,7 @@ if (process.argv.includes('--register-context-menu')) {
       );
 
       ipcMain.handle(
-        'foliovault:complete-headless-pdf-to-jpg',
+        'vaultpdf:complete-headless-pdf-to-jpg',
         (
           _event,
           payload: { jobId: string; results: HeadlessFileResult[] }
@@ -635,7 +643,7 @@ if (process.argv.includes('--register-context-menu')) {
         }
       );
 
-      ipcMain.handle('foliovault:register-context-menu', async () => {
+      ipcMain.handle('vaultpdf:register-context-menu', async () => {
         try {
           await registerOsIntegration();
           return { ok: true };
@@ -647,7 +655,7 @@ if (process.argv.includes('--register-context-menu')) {
         }
       });
 
-      ipcMain.handle('foliovault:unregister-context-menu', async () => {
+      ipcMain.handle('vaultpdf:unregister-context-menu', async () => {
         try {
           await unregisterOsIntegration();
           return { ok: true };
@@ -659,21 +667,21 @@ if (process.argv.includes('--register-context-menu')) {
         }
       });
 
-      ipcMain.handle('foliovault:get-app-version', () => app.getVersion());
+      ipcMain.handle('vaultpdf:get-app-version', () => app.getVersion());
 
-      ipcMain.handle('foliovault:get-update-status', () => {
+      ipcMain.handle('vaultpdf:get-update-status', () => {
         return getDesktopUpdater().getStatus();
       });
 
-      ipcMain.handle('foliovault:check-for-updates', async () => {
+      ipcMain.handle('vaultpdf:check-for-updates', async () => {
         return getDesktopUpdater().checkForUpdates();
       });
 
-      ipcMain.handle('foliovault:install-update', async () => {
+      ipcMain.handle('vaultpdf:install-update', async () => {
         return getDesktopUpdater().installUpdate();
       });
 
-      ipcMain.handle('foliovault:open-update-download', async () => {
+      ipcMain.handle('vaultpdf:open-update-download', async () => {
         return getDesktopUpdater().openUpdateDownload();
       });
 

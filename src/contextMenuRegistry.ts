@@ -26,6 +26,8 @@ export const WINDOWS_CONTEXT_MENU_ITEMS: ContextMenuItem[] = [
 ];
 
 export const PDF_SHELL_ROOT_KEY =
+  'HKCU\\Software\\Classes\\SystemFileAssociations\\.pdf\\shell\\VaultPDF';
+const LEGACY_SHELL_ROOT_KEY =
   'HKCU\\Software\\Classes\\SystemFileAssociations\\.pdf\\shell\\FolioVault';
 
 export interface RegistryCommandSpec {
@@ -46,7 +48,7 @@ export function buildWindowsRegistrySpecs(
     {
       keyPath: PDF_SHELL_ROOT_KEY,
       valueName: 'MUIVerb',
-      valueData: 'FolioVault PDF Tools',
+      valueData: 'VaultPDF PDF Tools',
     },
     {
       keyPath: PDF_SHELL_ROOT_KEY,
@@ -89,6 +91,7 @@ export async function registerWindowsContextMenu(
   exePath: string
 ): Promise<void> {
   if (process.platform !== 'win32') return;
+  await execFileAsync('reg.exe', ['delete', LEGACY_SHELL_ROOT_KEY, '/f']).catch(() => undefined);
   const specs = buildWindowsRegistrySpecs(exePath);
   for (const spec of specs) {
     const args = ['add', spec.keyPath];
@@ -104,5 +107,6 @@ export async function registerWindowsContextMenu(
 
 export async function unregisterWindowsContextMenu(): Promise<void> {
   if (process.platform !== 'win32') return;
-  await execFileAsync('reg.exe', ['delete', PDF_SHELL_ROOT_KEY, '/f']);
+  await execFileAsync('reg.exe', ['delete', PDF_SHELL_ROOT_KEY, '/f']).catch(() => undefined);
+  await execFileAsync('reg.exe', ['delete', LEGACY_SHELL_ROOT_KEY, '/f']).catch(() => undefined);
 }

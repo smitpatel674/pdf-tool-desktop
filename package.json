@@ -1,8 +1,8 @@
 {
-  "name": "@foliovault/desktop",
+  "name": "@vaultpdf/desktop",
   "version": "1.0.0",
   "private": true,
-  "description": "FolioVault Electron desktop wrapper with Windows Explorer context-menu integration",
+  "description": "VaultPDF Electron desktop wrapper with Windows Explorer and macOS Finder context-menu integration",
   "type": "module",
   "main": "dist/main.js",
   "scripts": {

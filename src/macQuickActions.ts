@@ -9,7 +9,7 @@ export function getMacServicesDir(): string {
 
 export function getMacWorkflowFolderName(label: string): string {
   const safe = label.replace(/[/\\:]/g, '-');
-  return `FolioVault - ${safe}.workflow`;
+  return `VaultPDF - ${safe}.workflow`;
 }
 
 function escapeXml(value: string): string {
@@ -21,7 +21,7 @@ function escapeXml(value: string): string {
 }
 
 export function buildMacWorkflowInfoPlist(menuLabel: string): string {
-  const escaped = escapeXml(`FolioVault: ${menuLabel}`);
+  const escaped = escapeXml(`VaultPDF: ${menuLabel}`);
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -48,7 +48,7 @@ export function buildMacWorkflowInfoPlist(menuLabel: string): string {
 }
 
 export function buildMacWorkflowDocument(action: string): string {
-  // Build a foliovault://open?action=...&file=... URL from selected Finder PDFs.
+  // Build a vaultpdf://open?action=...&file=... URL from selected Finder PDFs.
   // Use `open -g` for direct background conversions (pdf-to-jpg) so Finder keeps focus.
   const openFlags = action === 'pdf-to-jpg' ? '-g ' : '';
   const shellCommand = [
@@ -58,7 +58,7 @@ export function buildMacWorkflowDocument(action: string): string {
     '  ENCODED=$(/usr/bin/python3 -c "import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=\'\'))" "$f" 2>/dev/null || printf "%s" "$f")',
     '  ARGS="$ARGS&file=$ENCODED"',
     'done',
-    `open ${openFlags}"foliovault://open?$ARGS"`,
+    `open ${openFlags}"vaultpdf://open?$ARGS"`,
   ].join('\n');
 
   const escapedCmd = escapeXml(shellCommand);
@@ -177,7 +177,7 @@ export function buildMacWorkflowDocument(action: string): string {
 
 /**
  * Installs macOS Finder right-click Quick Actions under ~/Library/Services
- * so right-clicking PDFs in Finder exposes FolioVault actions.
+ * so right-clicking PDFs in Finder exposes VaultPDF actions.
  */
 export async function registerMacQuickActions(
   servicesDir: string = getMacServicesDir()
@@ -192,11 +192,13 @@ export async function registerMacQuickActions(
   );
   const existingEntries = await fs.readdir(servicesDir, { withFileTypes: true });
   for (const entry of existingEntries) {
-    if (
-      entry.name.startsWith('FolioVault - ') &&
+    const isStaleVaultPdf =
+      entry.name.startsWith('VaultPDF - ') &&
       entry.name.endsWith('.workflow') &&
-      !expectedFolders.has(entry.name)
-    ) {
+      !expectedFolders.has(entry.name);
+    const isLegacyNamed =
+      entry.name.startsWith('FolioVault - ') && entry.name.endsWith('.workflow');
+    if (isStaleVaultPdf || isLegacyNamed) {
       await fs.rm(path.join(servicesDir, entry.name), {
         recursive: true,
         force: true,

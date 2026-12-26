@@ -1,4 +1,4 @@
-appId: com.foliovault.desktop
+appId: com.vaultpdf.desktop
 productName: VaultPDF
 directories:
   output: release
@@ -9,9 +9,9 @@ extraResources:
   - from: ../frontend/dist
     to: frontend-dist
 protocols:
-  - name: FolioVault Action
+  - name: VaultPDF Action
     schemes:
-      - foliovault
+      - vaultpdf
 publish:
   - provider: github
     owner: smitpatel674
@@ -22,7 +22,7 @@ win:
     - target: nsis
       arch:
         - x64
-  artifactName: FolioVault-Setup.${ext}
+  artifactName: VaultPDF-Setup.${ext}
 nsis:
   oneClick: false
   perMachine: false
@@ -30,17 +30,14 @@ nsis:
   include: build/windows-context-menu.nsh
 fileAssociations:
   - ext: pdf
-    name: FolioVault PDF Document
+    name: VaultPDF PDF Document
     role: Editor
 mac:
   icon: build/icon.icns
   category: public.app-category.productivity
-  artifactName: FolioVault-Mac.${ext}
+  artifactName: VaultPDF-Mac.${ext}
   target:
     - target: dmg
-      arch:
-        - universal
-    - target: zip
       arch:
         - universal
 linux:

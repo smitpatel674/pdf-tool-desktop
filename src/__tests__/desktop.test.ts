@@ -26,8 +26,8 @@ import {
   unregisterMacQuickActions,
 } from '../macQuickActions.js';
 
-describe('FolioVault Desktop Wrapper', () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'foliovault-desktop-'));
+describe('VaultPDF Desktop Wrapper', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vaultpdf-desktop-'));
 
   afterAll(() => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -35,7 +35,7 @@ describe('FolioVault Desktop Wrapper', () => {
 
   it('parses Windows context-menu CLI arguments accurately', () => {
     const parsed = parseDesktopLaunchArgs([
-      'C:\\Program Files\\FolioVault\\FolioVault.exe',
+      'C:\\Program Files\\VaultPDF\\VaultPDF.exe',
       '--action=split',
       'C:\\Users\\Alice\\Documents\\contract.pdf',
     ]);
@@ -48,7 +48,7 @@ describe('FolioVault Desktop Wrapper', () => {
 
   it('supports multiple PDFs for merge and defaults bare PDF open to viewer', () => {
     const mergeParsed = parseDesktopLaunchArgs([
-      'FolioVault.exe',
+      'VaultPDF.exe',
       '--action',
       'merge',
       'a.pdf',
@@ -57,24 +57,24 @@ describe('FolioVault Desktop Wrapper', () => {
     expect(mergeParsed.action).toBe('merge');
     expect(mergeParsed.filePaths).toEqual(['a.pdf', 'b.pdf']);
 
-    const bareParsed = parseDesktopLaunchArgs(['FolioVault.exe', 'doc.pdf']);
+    const bareParsed = parseDesktopLaunchArgs(['VaultPDF.exe', 'doc.pdf']);
     expect(bareParsed.action).toBe('viewer');
     expect(bareParsed.filePaths).toEqual(['doc.pdf']);
     expect(getRouteForAction('unlock')).toBe('/remove-password');
   });
 
   it('generates valid Windows HKCU context-menu registry specs for all PDF operations', () => {
-    const specs = buildWindowsRegistrySpecs('C:\\Apps\\FolioVault\\FolioVault.exe');
+    const specs = buildWindowsRegistrySpecs('C:\\Apps\\VaultPDF\\VaultPDF.exe');
     const rootVerb = specs.find(
       (s) => s.keyPath === PDF_SHELL_ROOT_KEY && s.valueName === 'MUIVerb'
     );
-    expect(rootVerb?.valueData).toBe('FolioVault PDF Tools');
+    expect(rootVerb?.valueData).toBe('VaultPDF PDF Tools');
 
     const splitCmd = specs.find((s) =>
       s.keyPath.endsWith('03_split\\command')
     );
     expect(splitCmd?.valueData).toBe(
-      '"C:\\Apps\\FolioVault\\FolioVault.exe" --action=split "%1"'
+      '"C:\\Apps\\VaultPDF\\VaultPDF.exe" --action=split "%1"'
     );
     // 3 root entries + 3 entries per menu item
     expect(specs).toHaveLength(3 + WINDOWS_CONTEXT_MENU_ITEMS.length * 3);
@@ -97,9 +97,9 @@ describe('FolioVault Desktop Wrapper', () => {
     await expect(readValidatedLocalPdf(txtFile)).rejects.toThrow(/Unsupported file extension/);
   });
 
-  it('parses foliovault:// protocol URLs for macOS Finder Quick Actions', () => {
+  it('parses vaultpdf:// protocol URLs for macOS Finder Quick Actions', () => {
     const parsed = parseDesktopProtocolUrl(
-      'foliovault://open?action=merge&file=%2FUsers%2Falice%2Fa.pdf&file=%2FUsers%2Falice%2Fb.pdf'
+      'vaultpdf://open?action=merge&file=%2FUsers%2Falice%2Fa.pdf&file=%2FUsers%2Falice%2Fb.pdf'
     );
     expect(parsed).toEqual({
       action: 'merge',
@@ -128,7 +128,7 @@ describe('FolioVault Desktop Wrapper', () => {
     expect(xml).toContain('ACTION=split');
     expect(xml).toContain('&amp;file=$ENCODED');
     expect(xml).not.toContain('&amp;amp;');
-    expect(xml).toContain('foliovault://open?');
+    expect(xml).toContain('vaultpdf://open?');
 
     await unregisterMacQuickActions(servicesDir);
     expect(fs.existsSync(splitPlist)).toBe(false);
@@ -136,7 +136,7 @@ describe('FolioVault Desktop Wrapper', () => {
 
   it('routes pdf-to-jpg to direct headless conversion and launches macOS Finder quietly with open -g', async () => {
     const cli = parseDesktopLaunchArgs([
-      'FolioVault.exe',
+      'VaultPDF.exe',
       '--action=pdf-to-jpg',
       'C:\\Docs\\invoice.pdf',
     ]);
@@ -145,25 +145,25 @@ describe('FolioVault Desktop Wrapper', () => {
     expect(isDirectHeadlessAction('split')).toBe(false);
 
     const urlParsed = parseDesktopProtocolUrl(
-      'foliovault://open?action=pdf-to-jpg&file=%2FUsers%2Falice%2Finvoice.pdf'
+      'vaultpdf://open?action=pdf-to-jpg&file=%2FUsers%2Falice%2Finvoice.pdf'
     );
     expect(urlParsed).toEqual({
       action: 'pdf-to-jpg',
       filePaths: ['/Users/alice/invoice.pdf'],
     });
 
-    const specs = buildWindowsRegistrySpecs('C:\\Apps\\FolioVault\\FolioVault.exe');
+    const specs = buildWindowsRegistrySpecs('C:\\Apps\\VaultPDF\\VaultPDF.exe');
     const jpgCmd = specs.find((s) =>
       s.keyPath.endsWith('07_pdf_to_images\\command')
     );
     expect(jpgCmd?.valueData).toBe(
-      '"C:\\Apps\\FolioVault\\FolioVault.exe" --action=pdf-to-jpg "%1"'
+      '"C:\\Apps\\VaultPDF\\VaultPDF.exe" --action=pdf-to-jpg "%1"'
     );
 
     const macXml = buildMacWorkflowDocument('pdf-to-jpg');
-    expect(macXml).toContain('open -g &quot;foliovault://open?$ARGS&quot;');
+    expect(macXml).toContain('open -g &quot;vaultpdf://open?$ARGS&quot;');
 
-    // Also verifies stale legacy "PDF to JPG - PNG" workflow is pruned cleanly on re-register
+    // Also verifies stale legacy "FolioVault - *" and "PDF to JPG - PNG" workflows are pruned cleanly on re-register
     const servicesDir = path.join(tmpDir, 'ServicesCleanup');
     const legacyWf = path.join(servicesDir, 'FolioVault - PDF to JPG - PNG.workflow');
     fs.mkdirSync(path.join(legacyWf, 'Contents'), { recursive: true });
@@ -209,14 +209,14 @@ describe('FolioVault Desktop Wrapper', () => {
       prerelease: false,
       assets: [
         {
-          name: 'FolioVault-Setup.exe',
+          name: 'VaultPDF-Setup.exe',
           browser_download_url:
-            'https://github.com/smitpatel674/pdf-tool-desktop/releases/download/v1.1.0/FolioVault-Setup.exe',
+            'https://github.com/smitpatel674/pdf-tool-desktop/releases/download/v1.1.0/VaultPDF-Setup.exe',
         },
         {
-          name: 'FolioVault-Mac.dmg',
+          name: 'VaultPDF-Mac.dmg',
           browser_download_url:
-            'https://github.com/smitpatel674/pdf-tool-desktop/releases/download/v1.1.0/FolioVault-Mac.dmg',
+            'https://github.com/smitpatel674/pdf-tool-desktop/releases/download/v1.1.0/VaultPDF-Mac.dmg',
         },
       ],
     };
@@ -225,7 +225,7 @@ describe('FolioVault Desktop Wrapper', () => {
     expect(match).toEqual({
       version: '1.1.0',
       downloadUrl:
-        'https://github.com/smitpatel674/pdf-tool-desktop/releases/download/v1.1.0/FolioVault-Mac.dmg',
+        'https://github.com/smitpatel674/pdf-tool-desktop/releases/download/v1.1.0/VaultPDF-Mac.dmg',
       releaseUrl:
         'https://github.com/smitpatel674/pdf-tool-desktop/releases/tag/v1.1.0',
     });
@@ -241,8 +241,8 @@ describe('FolioVault Desktop Wrapper', () => {
           ...payload,
           assets: [
             {
-              name: 'FolioVault-Mac.dmg',
-              browser_download_url: 'https://evil.example.com/FolioVault-Mac.dmg',
+              name: 'VaultPDF-Mac.dmg',
+              browser_download_url: 'https://evil.example.com/VaultPDF-Mac.dmg',
             },
           ],
         },

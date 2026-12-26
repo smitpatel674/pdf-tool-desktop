@@ -1,17 +1,17 @@
-# FolioVault — Desktop Wrapper (`desktop/`)
+# VaultPDF — Desktop Wrapper (`desktop/`)
 
-An Electron wrapper around the existing **FolioVault** React web app (`../frontend`) that adds **Windows Explorer right-click context-menu integration** while keeping **100% local PDF processing** (never uploading files to Vercel or any server).
+An Electron wrapper around the existing **VaultPDF** React web app (`../frontend`) that adds **Windows Explorer right-click context-menu integration** while keeping **100% local PDF processing** (never uploading files to Vercel or any server).
 
 ## Architecture
 
-1. **Windows Explorer Right-Click** → Launches `FolioVault.exe --action=<operation> "<selected-file.pdf>"` (or forwards to the already-open window via `app.requestSingleInstanceLock()`).
-2. **Electron Main Process (`src/main.ts`)** → Validates the local `.pdf` path (`fileSecurity.ts`), reads bytes locally from disk (`fs.readFile`), and serves the built `frontend/dist` offline via the secure `app://foliovault` protocol (or `FOLIOVAULT_APP_URL` in dev).
-3. **Context-Isolated Preload (`src/preload.cts`)** → Exposes `window.folioVaultDesktop` safely (`contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`).
+1. **Windows Explorer Right-Click** → Launches `VaultPDF.exe --action=<operation> "<selected-file.pdf>"` (or forwards to the already-open window via `app.requestSingleInstanceLock()`).
+2. **Electron Main Process (`src/main.ts`)** → Validates the local `.pdf` path (`fileSecurity.ts`), reads bytes locally from disk (`fs.readFile`), and serves the built `frontend/dist` offline via the secure `app://vaultpdf` protocol (or `VAULTPDF_APP_URL` in dev).
+3. **Context-Isolated Preload (`src/preload.cts`)** → Exposes `window.vaultPdfDesktop` safely (`contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`).
 4. **React App (`DesktopLaunchListener`)** → Receives the in-memory `Uint8Array` PDF buffer, inspects metadata locally, populates `stagedFiles` in memory, and navigates straight to the chosen tool (`/edit`, `/merge`, `/split`, `/compress`, etc.).
 
 ## Windows Context-Menu Commands Registered (`HKCU`, No Admin Required)
 
-Right-clicking any `.pdf` file in Windows Explorer shows **FolioVault PDF Tools** with:
+Right-clicking any `.pdf` file in Windows Explorer shows **VaultPDF PDF Tools** with:
 - Edit PDF (`--action=edit`)
 - Merge PDF (`--action=merge`)
 - Split PDF (`--action=split`)
@@ -61,4 +61,4 @@ GitHub Actions automatically builds both installers using [`.github/workflows/bu
 
 1. Open **`pdf-tool-desktop`** on GitHub → **Actions** → **Build Desktop Installers (Windows .exe & macOS .dmg)**.
 2. Click **Run workflow** (or push a tag like `git tag v1.0.0 && git push origin v1.0.0`).
-3. GitHub Actions checks out `pdf-tool-frontend` + `pdf-tool-desktop`, builds `frontend/dist`, packages `FolioVault-Setup-1.0.0.exe` (Windows) and `FolioVault-Mac-1.0.0.dmg` (macOS Universal), and publishes both to **Releases**.
+3. GitHub Actions checks out `pdf-tool-frontend` + `pdf-tool-desktop`, builds `frontend/dist`, packages `VaultPDF-Setup.exe` (Windows) and `VaultPDF-Mac.dmg` (macOS Universal), and publishes both to **Releases**.

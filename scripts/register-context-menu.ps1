@@ -4,10 +4,10 @@ param(
 )
 
 $resolvedExe = (Resolve-Path $ExePath).Path
-$rootKey = "HKCU:\Software\Classes\SystemFileAssociations\.pdf\shell\FolioVault"
+$rootKey = "HKCU:\Software\Classes\SystemFileAssociations\.pdf\shell\VaultPDF"
 
 New-Item -Path $rootKey -Force | Out-Null
-Set-ItemProperty -Path $rootKey -Name "MUIVerb" -Value "FolioVault PDF Tools"
+Set-ItemProperty -Path $rootKey -Name "MUIVerb" -Value "VaultPDF PDF Tools"
 Set-ItemProperty -Path $rootKey -Name "SubCommands" -Value ""
 Set-ItemProperty -Path $rootKey -Name "Icon" -Value "`"$resolvedExe`",0"
 
@@ -35,4 +35,4 @@ foreach ($item in $actions) {
   Set-ItemProperty -Path $cmdKey -Name "(Default)" -Value "`"$resolvedExe`" --action=$($item.Action) `"%1`""
 }
 
-Write-Host "Registered FolioVault Windows Explorer context menu for .pdf files."
+Write-Host "Registered VaultPDF Windows Explorer context menu for .pdf files."

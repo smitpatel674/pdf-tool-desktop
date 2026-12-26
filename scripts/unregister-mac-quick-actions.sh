@@ -6,4 +6,4 @@ DESKTOP_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 npm --prefix "$DESKTOP_DIR" run build >/dev/null
 node "$DESKTOP_DIR/dist/main.js" --unregister-context-menu
-echo "Removed FolioVault Finder Quick Actions from ~/Library/Services."
+echo "Removed VaultPDF Finder Quick Actions from ~/Library/Services."

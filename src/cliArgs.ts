@@ -99,7 +99,7 @@ export function resolveDesktopAction(raw?: string | null): DesktopToolId {
 }
 
 /**
- * Parses `foliovault://open?action=split&file=/Users/alice/doc.pdf` URLs
+ * Parses `vaultpdf://open?action=split&file=/Users/alice/doc.pdf` URLs
  * used by macOS Finder Quick Actions and warm launches.
  */
 export function parseDesktopProtocolUrl(
@@ -107,7 +107,7 @@ export function parseDesktopProtocolUrl(
 ): ParsedDesktopLaunch | null {
   try {
     const parsed = new URL(rawUrl);
-    if (parsed.protocol !== 'foliovault:') return null;
+    if (parsed.protocol !== 'vaultpdf:' && parsed.protocol !== 'foliovault:') return null;
 
     const action = resolveDesktopAction(parsed.searchParams.get('action'));
     const files = parsed.searchParams
@@ -126,12 +126,12 @@ export function parseDesktopProtocolUrl(
 
 /**
  * Parses Electron process.argv (or second-instance argv) from Windows Explorer
- * context-menu invocations, macOS Finder args, or foliovault:// protocol URLs.
+ * context-menu invocations, macOS Finder args, or vaultpdf:// protocol URLs.
  */
 export function parseDesktopLaunchArgs(argv: string[]): ParsedDesktopLaunch {
-  // Check if a foliovault:// URL was passed on argv
+  // Check if a vaultpdf:// URL was passed on argv
   for (const raw of argv) {
-    if (raw && raw.startsWith('foliovault://')) {
+    if (raw && (raw.startsWith('vaultpdf://') || raw.startsWith('foliovault://'))) {
       const urlLaunch = parseDesktopProtocolUrl(raw);
       if (urlLaunch) return urlLaunch;
     }

@@ -51,11 +51,11 @@ export type DesktopUpdateState =
   | { status: 'not-available'; version: string }
   | { status: 'error'; message: string };
 
-contextBridge.exposeInMainWorld('folioVaultDesktop', {
+contextBridge.exposeInMainWorld('vaultPdfDesktop', {
   isElectron: true,
   platform: process.platform,
   getPendingLaunch: (): Promise<DesktopLaunchPayload | null> =>
-    ipcRenderer.invoke('foliovault:get-pending-launch'),
+    ipcRenderer.invoke('vaultpdf:get-pending-launch'),
   onLaunchAction: (
     callback: (payload: DesktopLaunchPayload) => void
   ): (() => void) => {
@@ -65,36 +65,36 @@ contextBridge.exposeInMainWorld('folioVaultDesktop', {
     ) => {
       callback(payload);
     };
-    ipcRenderer.on('foliovault:launch-action', listener);
+    ipcRenderer.on('vaultpdf:launch-action', listener);
     return () => {
-      ipcRenderer.removeListener('foliovault:launch-action', listener);
+      ipcRenderer.removeListener('vaultpdf:launch-action', listener);
     };
   },
   getHeadlessPdfToJpgJob: (): Promise<HeadlessPdfToJpgJob | null> =>
-    ipcRenderer.invoke('foliovault:get-headless-pdf-to-jpg-job'),
+    ipcRenderer.invoke('vaultpdf:get-headless-pdf-to-jpg-job'),
   saveDirectJpgPage: (
     input: SaveDirectJpgPageInput
   ): Promise<{ savedPath: string }> =>
-    ipcRenderer.invoke('foliovault:save-direct-jpg-page', input),
+    ipcRenderer.invoke('vaultpdf:save-direct-jpg-page', input),
   completeHeadlessPdfToJpg: (payload: {
     jobId: string;
     results: HeadlessFileResult[];
   }): Promise<void> =>
-    ipcRenderer.invoke('foliovault:complete-headless-pdf-to-jpg', payload),
+    ipcRenderer.invoke('vaultpdf:complete-headless-pdf-to-jpg', payload),
   registerContextMenu: (): Promise<{ ok: boolean; error?: string }> =>
-    ipcRenderer.invoke('foliovault:register-context-menu'),
+    ipcRenderer.invoke('vaultpdf:register-context-menu'),
   unregisterContextMenu: (): Promise<{ ok: boolean; error?: string }> =>
-    ipcRenderer.invoke('foliovault:unregister-context-menu'),
+    ipcRenderer.invoke('vaultpdf:unregister-context-menu'),
   getAppVersion: (): Promise<string> =>
-    ipcRenderer.invoke('foliovault:get-app-version'),
+    ipcRenderer.invoke('vaultpdf:get-app-version'),
   getUpdateStatus: (): Promise<DesktopUpdateState> =>
-    ipcRenderer.invoke('foliovault:get-update-status'),
+    ipcRenderer.invoke('vaultpdf:get-update-status'),
   checkForUpdates: (): Promise<DesktopUpdateState> =>
-    ipcRenderer.invoke('foliovault:check-for-updates'),
+    ipcRenderer.invoke('vaultpdf:check-for-updates'),
   installUpdate: (): Promise<{ ok: boolean; error?: string }> =>
-    ipcRenderer.invoke('foliovault:install-update'),
+    ipcRenderer.invoke('vaultpdf:install-update'),
   openUpdateDownload: (): Promise<{ ok: boolean; error?: string }> =>
-    ipcRenderer.invoke('foliovault:open-update-download'),
+    ipcRenderer.invoke('vaultpdf:open-update-download'),
   onUpdateStatus: (
     callback: (status: DesktopUpdateState) => void
   ): (() => void) => {
@@ -104,9 +104,9 @@ contextBridge.exposeInMainWorld('folioVaultDesktop', {
     ) => {
       callback(status);
     };
-    ipcRenderer.on('foliovault:update-status', listener);
+    ipcRenderer.on('vaultpdf:update-status', listener);
     return () => {
-      ipcRenderer.removeListener('foliovault:update-status', listener);
+      ipcRenderer.removeListener('vaultpdf:update-status', listener);
     };
   },
 });

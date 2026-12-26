@@ -68,20 +68,20 @@ jobs:
       - name: Upload Windows installer artifact
         uses: actions/upload-artifact@v4
         with:
-          name: FolioVault-Windows-Installer
+          name: VaultPDF-Windows-Installer
           path: |
-            desktop/release/FolioVault-Setup*.exe
-            desktop/release/FolioVault-Setup*.exe.blockmap
+            desktop/release/VaultPDF-Setup*.exe
+            desktop/release/VaultPDF-Setup*.exe.blockmap
             desktop/release/latest.yml
 
       - name: Publish Windows release asset
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.release_tag || github.ref_name }}
-          name: FolioVault Desktop ${{ inputs.release_tag || github.ref_name }}
+          name: VaultPDF Desktop ${{ inputs.release_tag || github.ref_name }}
           files: |
-            desktop/release/FolioVault-Setup*.exe
-            desktop/release/FolioVault-Setup*.exe.blockmap
+            desktop/release/VaultPDF-Setup*.exe
+            desktop/release/VaultPDF-Setup*.exe.blockmap
             desktop/release/latest.yml
           generate_release_notes: true
 
@@ -141,19 +141,13 @@ jobs:
       - name: Upload macOS DMG artifact
         uses: actions/upload-artifact@v4
         with:
-          name: FolioVault-Mac-Installer
-          path: |
-            desktop/release/FolioVault-Mac*.dmg
-            desktop/release/FolioVault-Mac*.zip
-            desktop/release/latest-mac.yml
+          name: VaultPDF-Mac-Installer
+          path: desktop/release/VaultPDF-Mac*.dmg
 
       - name: Publish macOS release asset
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.release_tag || github.ref_name }}
-          name: FolioVault Desktop ${{ inputs.release_tag || github.ref_name }}
-          files: |
-            desktop/release/FolioVault-Mac*.dmg
-            desktop/release/FolioVault-Mac*.zip
-            desktop/release/latest-mac.yml
+          name: VaultPDF Desktop ${{ inputs.release_tag || github.ref_name }}
+          files: desktop/release/VaultPDF-Mac*.dmg
           generate_release_notes: true
