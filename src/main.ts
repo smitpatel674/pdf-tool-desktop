@@ -91,7 +91,7 @@ function getDesktopUpdater(): ReturnType<typeof createDesktopUpdater> {
       notifyReady: (version) => {
         if (Notification.isSupported()) {
           new Notification({
-            title: 'FolioVault Update Available',
+            title: 'VaultPDF Update Available',
             body:
               process.platform === 'win32'
                 ? `Version ${version} has been downloaded and is ready to install.`

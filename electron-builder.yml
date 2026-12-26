@@ -1,5 +1,5 @@
 appId: com.foliovault.desktop
-productName: FolioVault
+productName: VaultPDF
 directories:
   output: release
 files:
