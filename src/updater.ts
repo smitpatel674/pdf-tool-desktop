@@ -194,6 +194,14 @@ export function createDesktopUpdater(
         const version = info?.version || pendingTargetVersion;
         setState({ status: 'downloaded', version });
         options.notifyReady?.(version);
+        // The user requested a fully automatic desktop update. Give the
+        // renderer a moment to receive the final status, then let
+        // electron-updater install and relaunch the packaged app.
+        setTimeout(() => {
+          if (state.status === 'downloaded' && winAutoUpdater) {
+            winAutoUpdater.quitAndInstall(false, true);
+          }
+        }, 1200);
       });
       instance.on('update-not-available', () => {
         setState({ status: 'not-available', version: options.currentVersion });
